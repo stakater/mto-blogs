@@ -45,6 +45,7 @@ clean cluster, the post isn't ready.
 | 8 | [Hands-on: one tenant, on every cluster](08-try-it-tenants-across-clusters/post.md) (tutorial: how) | Red Hat Developer, then Stakater blog | Draft, rewritten from the [story](07-tenants-across-clusters/story.md); open questions marked in the text. Examples pass `make test`; no cluster run yet |
 | 9 | [One Grafana, an organization for every tenant](09-tenants-and-grafana/post.md) (explainer: why) | Red Hat Developer to confirm, then Stakater blog | Draft, from the [story](09-tenants-and-grafana/story.md); open questions marked in the text |
 | 10 | [Hands-on: one Grafana, an organization for every tenant](10-try-it-tenants-and-grafana/post.md) (tutorial: how) | Red Hat Developer to confirm, then Stakater blog | Draft; no cluster run yet. Blocked on a public install path for the Grafana extension |
+| 11 | [One Quay, an organization for every tenant](11-tenants-and-quay/post.md) (explainer: why) | Red Hat Developer, then Stakater blog | Gated draft: the Quay extension is designed, not built. No tutorial until it is; see the [story](11-tenants-and-quay/story.md) |
 | – | Tenants and Vault Community: a different isolation model | Red Hat Developer, then Stakater blog | Idea |
 | – | Same story, HashiCorp angle: Vault namespaces at scale on OpenShift | IBM HashiCorp | Idea, their team writes it |
 
