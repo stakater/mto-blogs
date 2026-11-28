@@ -1,0 +1,17 @@
+# Registers Grafana as a client of the Dex that ships with Multi-Tenant
+# Operator. The client secret lives in a Secret created by the tutorial,
+# never in this file. The tutorial replaces <grafana host> before applying.
+apiVersion: auth.stakater.com/v1alpha1
+kind: Client
+metadata:
+  name: grafana
+  namespace: multi-tenant-operator
+spec:
+  id: grafana
+  name: Grafana
+  public: false
+  redirectURIs:
+    - https://<grafana host>/login/generic_oauth
+  secretRef:
+    name: dex-grafana-client
+    key: client-secret
