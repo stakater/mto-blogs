@@ -1,0 +1,41 @@
+# The whole configuration of the Grafana extension: which Grafana to manage,
+# how people sign in, and how a tenant's groups become roles.
+#
+# The patterns build each group name from the tenant's name and the role:
+# acme-owners, acme-editors, acme-viewers. One pattern covers every tenant,
+# present and future. Change the pattern, not the tenants, if your identity
+# provider names groups differently.
+#
+# Sign-in details come from the Secret grafana-sso-credentials, created by
+# the tutorial in this namespace.
+apiVersion: telemetry.tenantoperator.stakater.com/v1alpha1
+kind: Grafana
+metadata:
+  name: mto-extension-grafana
+  namespace: mto-extension-grafana-system
+spec:
+  server:
+    name: grafana            # the Grafana Operator's instance
+    namespace: telemetry     # data sources and dashboards must live here
+  sso:
+    mode: secret
+    secretRef:
+      name: grafana-sso-credentials
+  tenantRoleMapping:
+    admin:
+      grafanaRole: grafanaadmin
+      pattern: clusteradmin || cluster-admin
+    owner:
+      grafanaRole: admin
+      pattern: "{{ .Tenant }}-{{ .Role }}s"
+    editor:
+      grafanaRole: editor
+      pattern: "{{ .Tenant }}-{{ .Role }}s"
+    viewer:
+      grafanaRole: viewer
+      pattern: "{{ .Tenant }}-{{ .Role }}s"
+    tieBreakStrategy: highest
+    fallback: deny
+  scaffolding:
+    mode: OnAnnotation
+  deletionPolicy: Delete
