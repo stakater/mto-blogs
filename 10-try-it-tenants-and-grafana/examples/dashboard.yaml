@@ -1,0 +1,36 @@
+# One dashboard, written once, for every tenant. The extension puts it in each
+# tenant's organization, and repoints the panel from the data source
+# "metrics" to that organization's own copy, metrics-<tenant>.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: team-overview
+  namespace: telemetry              # must be the Grafana instance's namespace
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  allowCrossNamespaceImport: true   # required
+  resyncPeriod: 10m
+  json: |
+    {
+      "uid": "team-overview",
+      "title": "Team overview",
+      "schemaVersion": 39,
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Pods running",
+          "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+          "datasource": { "type": "prometheus", "uid": "metrics" },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "metrics" },
+              "expr": "count(kube_pod_status_phase{phase=\"Running\"})"
+            }
+          ]
+        }
+      ]
+    }
