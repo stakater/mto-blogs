@@ -1,0 +1,32 @@
+# One data source, written once, for every tenant.
+#
+# The extension makes a copy in each tenant's organization. Each copy gets
+# the UID metrics-<tenant>, and the tenant's name as the value of the
+# X-Scope-OrgID header, which is how shared storage such as Mimir tells
+# tenants apart.
+#
+# Three things are required, or the extension skips the data source:
+# allowCrossNamespaceImport, a UID, and a header named X-Scope-OrgID.
+#
+# The URL is a placeholder: see the tutorial's note on the backend.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata:
+  name: metrics
+  namespace: telemetry              # must be the Grafana instance's namespace
+spec:
+  instanceSelector:
+    matchLabels:
+      datasource: grafana
+  allowCrossNamespaceImport: true   # required
+  resyncPeriod: 10m
+  datasource:
+    uid: metrics                    # required, and short
+    name: Metrics
+    type: prometheus
+    access: proxy
+    url: http://metrics.telemetry.svc:8080/prometheus
+    jsonData:
+      prometheusType: Mimir
+      httpHeaderName1: "X-Scope-OrgID"   # required
+    # The extension fills in the header's value with the tenant's name.

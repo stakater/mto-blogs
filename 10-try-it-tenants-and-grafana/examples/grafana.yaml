@@ -1,0 +1,28 @@
+# One Grafana for every team, run by the Grafana Operator.
+#
+# The labels are what the data source and the dashboard select this instance
+# by. The route gives Grafana an address on the cluster's router; the
+# tutorial replaces <grafana host> before applying.
+#
+# NOT YET VALIDATED on OpenShift: the route and the configuration follow the
+# Grafana Operator's documentation and the extension's test manifests.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: Grafana
+metadata:
+  name: grafana
+  namespace: telemetry
+  labels:
+    dashboards: grafana
+    datasource: grafana
+    folders: grafana
+spec:
+  route:
+    spec:
+      host: <grafana host>
+      tls:
+        termination: edge
+  config:
+    server:
+      root_url: https://<grafana host>
+    auth:
+      disable_login_form: "false"
