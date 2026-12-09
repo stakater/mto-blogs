@@ -28,9 +28,15 @@ you're working on, and tick its checklist before review.
 | Tutorial | `tutorial-post.md` | `NN-try-it-<topic>/post.md` |
 | Shot list | `screenshots-README.md` | `NN-try-it-<topic>/screenshots/README.md` |
 | Video plan | `video-plan.md` | `NN-try-it-<topic>/video/plan.md` |
+| Block | `block.md` | `blocks/<type>-<short-name>.md` |
 
 Plan every screenshot as a slot in the post and a row in the shot list, with
 its highlight, before anything is captured.
+
+Every piece, from a post on X to the book, is built from **blocks**: one
+idea each, with its proof and status. A piece never claims more than its
+blocks' status. See [docs/content-system.md](docs/content-system.md), and
+the book's outline in [docs/book/spine.md](docs/book/spine.md).
 
 ## What every post must do
 
