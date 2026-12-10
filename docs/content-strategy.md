@@ -3,7 +3,8 @@
 How this series is planned, made and published. The guidelines for each
 piece are in [guidelines/](guidelines/), every new piece starts from a
 [template](templates/), and the rules every piece follows are in
-[CLAUDE.md](../CLAUDE.md).
+[CLAUDE.md](../CLAUDE.md). How the pieces are built from shared blocks, and
+how they add up to a book, is in [content-system.md](content-system.md).
 
 ## Goals
 

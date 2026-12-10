@@ -58,6 +58,10 @@ would double it and mix two questions. Each post says so where it ends.
   [tutorial](docs/guidelines/tutorial.md),
   [screenshots](docs/guidelines/screenshots.md), [video](docs/guidelines/video.md),
   [recording](docs/guidelines/recording.md)
+- [Content system](docs/content-system.md): how every piece, from a social
+  post to the book, is built from the same blocks
+- [The book](docs/book/): its [spine](docs/book/spine.md) and its
+  [publishing plan](docs/book/publishing-plan.md)
 - [Templates](docs/templates/): where every new piece starts
 - [Backlog](docs/backlog.md): topics not started yet, and open decisions
 - [CLAUDE.md](CLAUDE.md): the rules every piece follows
