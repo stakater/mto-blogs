@@ -118,5 +118,5 @@ more durable: the commands move to the lab, and the reasoning stays.
 | Decision | Options | Who |
 |---|---|---|
 | The title | The three above, or another | The three authors |
-| Who writes the book | The same three authors as the series, or Stakater alone with Red Hat as a reviewer | Rasheed, with Raffaele |
+| Who writes the book | **Decided 2026-12-10:** Raffaele (Red Hat) writes it as a co-author. Still open: whether Ayesha co-authors the book as well as the series | Rasheed |
 | How much of the book is about Multi-Tenant Operator | Central, as in the posts (fits a sponsored e-book), or one implementation of a wider pattern (needed for a trade publisher) | Rasheed. See [publishing-plan.md](publishing-plan.md) |

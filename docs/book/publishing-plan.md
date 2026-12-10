@@ -67,7 +67,7 @@ gantt
 
 | When | What | Who |
 |---|---|---|
-| **December 2026** | Agree the content system, the spine and this plan. Ask Raffaele the three questions below | The three authors |
+| **December 2026** | Agree the content system, the spine and this plan. Ask Raffaele the open questions below | The three authors |
 | **January 2027** | Harvest blocks from posts 1 to 6. Start chapters 1 to 3, which are new writing | Rasheed, Ayesha |
 | **February to March** | Chapters 4 to 6, rewritten from posts 1 to 6 as chapters | Rasheed, Ayesha |
 | **KubeCon Europe, 15 to 18 March** | Chapters 1 and 2 as a free preview, to test the title and collect sign-ups | Stakater |
@@ -86,6 +86,8 @@ Hat's and Stakater's channels.
 
 ## Questions for Raffaele, before anything else
 
+Question 3 is answered. Questions 1 and 2 are still open.
+
 1. **Rights.** The posts are published on Red Hat Developer first. What are
    the terms for articles contributed there, and can we reuse them in a book,
    ours or a publisher's? We couldn't find the terms publicly. Red Hat's
@@ -94,8 +96,10 @@ Hat's and Stakater's channels.
 2. **The e-book.** Can a partner-written, co-authored e-book be listed in
    Red Hat Developer's e-book library? What's the process, who decides, and
    how long does it take?
-3. **Authorship.** Does Raffaele, or Red Hat, want to co-author the book, as
-   with the series, or review it?
+3. **Authorship: decided.** Raffaele agreed on 2026-12-10 to write the book
+   as a co-author. What's still open is whether Red Hat needs to approve a
+   book by one of its employees, and what that means for royalties and
+   rights. We don't know Red Hat's policy; Raffaele can find out.
 
 ## What a publisher will ask for
 
