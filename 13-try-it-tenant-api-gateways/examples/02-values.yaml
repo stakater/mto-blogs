@@ -1,0 +1,66 @@
+# Values for the Multi-Tenant Operator API gateway extension, for this
+# tutorial. Fill in [apps domain] first (README.md); helm refuses the file
+# until you do. Every value not set here keeps the chart's default.
+
+# Template Operator, as Multi-Tenant Operator runs it in Managed mode. Check:
+#   oc get deploy -n multi-tenant-operator -o custom-columns=NAME:.metadata.name,SA:.spec.template.spec.serviceAccountName | grep template-operator-v2
+templateOperator:
+  serviceAccountName: tenant-operator-template-operator-v2
+  namespace: multi-tenant-operator
+
+# Tenant owners and editors may create the two requests in the console. The
+# chart grants this right in every project.
+teamAccess:
+  templateInstances: true
+
+gateway:
+  # Each tenant gets the host names *.<tenant>.apis.<apps domain>. The
+  # cluster's wildcard DNS for the apps domain sends them to the router.
+  baseDomain: "apis.[apps domain]"
+  # Two gateway pods per tenant are enough to learn on.
+  autoscaling: { minReplicas: 2, maxReplicas: 2 }
+  tls:
+    certManager:
+      issuerRef: { kind: ClusterIssuer, name: tutorial-ca }   # 02-ca-issuer.yaml
+
+# One passthrough Route per API host, so callers outside the cluster reach
+# the tenant's gateway through the router. The gateway terminates TLS.
+entryPoint:
+  passthroughRoutes: true
+
+istio:
+  rootNamespace: istio-system
+
+auth:
+  issuers:
+    keycloak:
+      # The tokens' iss, exactly: the realm in 02-keycloak.yaml.
+      url: "https://keycloak.[apps domain]/realms/apis"
+      audiences: [apis]
+      # The mesh reads the realm's keys inside the cluster, over HTTP, so it
+      # needs no trust in the tutorial CA.
+      jwksUri: http://keycloak-service.keycloak.svc:8080/realms/apis/protocol/openid-connect/certs
+  defaultIssuers: [keycloak]
+  claims:
+    allowedApis: allowed_apis
+    caller: azp
+
+rateLimit:
+  enabled: true
+  # Highest first. A caller with no tier role gets the last one.
+  tiers:
+    - { name: gold, requestsPerUnit: 100, unit: minute }
+    - { name: silver, requestsPerUnit: 10, unit: minute }
+    - { name: bronze, requestsPerUnit: 4, unit: minute }
+  redis:
+    type: single
+    address: redis.mto-api-gateways.svc:6379   # 02-redis.yaml, no password
+  service:
+    autoscaling: { enabled: false }
+    replicas: 1
+
+# The backend lock: a waypoint in each backend namespace. Two pods are
+# enough to learn on.
+backendLock:
+  waypoint:
+    autoscaling: { minReplicas: 2, maxReplicas: 2 }

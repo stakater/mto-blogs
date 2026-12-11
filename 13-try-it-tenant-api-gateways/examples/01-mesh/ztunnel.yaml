@@ -1,0 +1,13 @@
+# The node proxy of ambient mode. Its namespace must be the
+# trustedZtunnelNamespace in istio.yaml.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ztunnel
+---
+apiVersion: sailoperator.io/v1
+kind: ZTunnel
+metadata:
+  name: default
+spec:
+  namespace: ztunnel

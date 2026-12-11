@@ -1,0 +1,11 @@
+# The Quota both tenants pick in the console. It caps only the number of pods
+# per tenant: its gateway (2), the waypoint of each backend namespace (2),
+# the backend, a test pod, and room for a rolling update.
+apiVersion: tenantoperator.stakater.com/v1beta1
+kind: Quota
+metadata:
+  name: small
+spec:
+  resourcequota:
+    hard:
+      pods: "20"
