@@ -1,0 +1,83 @@
+# team-a's backend for the API orders: a small echo service. It answers every
+# method and path with the request it got, as JSON, with the header names in
+# lower case: {"method": ..., "path": ..., "headers": {"x-sub": ...}}. It
+# never echoes the Authorization header. It runs on Red Hat's Python image,
+# under OpenShift's default security settings.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orders-echo
+  namespace: team-a-dev
+data:
+  echo.py: |
+    import json
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+    class Echo(BaseHTTPRequestHandler):
+        def reply(self):
+            self.rfile.read(int(self.headers.get("content-length") or 0))
+            headers = {}
+            for name, value in self.headers.items():
+                name = name.lower()
+                if name == "authorization":
+                    continue  # never echo a token
+                headers[name] = headers[name] + ", " + value if name in headers else value
+            body = json.dumps({"method": self.command, "path": self.path, "headers": headers}, indent=2).encode() + b"\n"
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = reply
+
+
+    ThreadingHTTPServer(("", 8080), Echo).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+  namespace: team-a-dev
+  labels: { app: orders }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: orders }
+  template:
+    metadata:
+      labels: { app: orders }
+    spec:
+      containers:
+        - name: echo
+          image: registry.access.redhat.com/ubi9/python-312:latest
+          command: ["python3", "-u", "/app/echo.py"]
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: app
+          configMap: { name: orders-echo }
+---
+# The Service the API names: service orders, port 80.
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+  namespace: team-a-dev
+spec:
+  selector: { app: orders }
+  ports:
+    - { name: http, port: 80, targetPort: http, appProtocol: http }

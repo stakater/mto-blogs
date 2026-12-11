@@ -1,0 +1,19 @@
+# The mesh's control plane, in ambient mode. trustedZtunnelNamespace names
+# the namespace of the ZTunnel in ztunnel.yaml. On nodes with RHEL 10 or
+# RHCOS 10, also set values.global.nativeNftables: true, here and in
+# istio-cni.yaml.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: istio-system
+---
+apiVersion: sailoperator.io/v1
+kind: Istio
+metadata:
+  name: default
+spec:
+  namespace: istio-system
+  profile: ambient
+  values:
+    pilot:
+      trustedZtunnelNamespace: ztunnel
