@@ -71,9 +71,9 @@ one dashboard for every tenant, hand edits undone, a tenant removed.
 
 | # | Question | Who | Why it matters |
 |---|---|---|---|
-| 1 | Is there a public install path for the extension, both the chart and Grafana Config Operator? Both repositories are private, with no release | Engineering | Without it nobody can follow the tutorial. Step 4 is a placeholder until then |
+| 1 | Is there a public install path for the extension, both the chart and Grafana Config Operator? Both repositories are private, with no release. Grafana Config Operator's code waits in its PR #4; the validation cluster runs build 7669b6c, deployed with kustomize | Engineering | Without it nobody can follow the tutorial. Step 4 is a placeholder until then |
 | 2 | Does Red Hat Developer want a Grafana article? Grafana isn't a Red Hat product | Raffaele | The outlet. If not, it goes to the Stakater blog only |
-| 3 | Which Multi-Tenant Operator release ships a Template Operator the chart supports? The validation cluster ran a newer build than 1.10.2 ships | Engineering | Step 1's version, and whether a reader can follow it today |
+| 3 | Which Multi-Tenant Operator release ships a Template Operator the chart supports? The chart needs Template Operator v2 PR #91 (merged 2026-11-12); its newest release, v0.0.8, doesn't have it. Multi-Tenant Operator 1.11.1 installs Template Operator v2 with its chart 0.0.8; the validation cluster runs a build of `main` (67f9172) | Engineering | Step 1's version, and whether a reader can follow it today |
 | 4 | The Grafana Operator writes into whichever organization its administrator last opened in the browser. The tutorial's `grafana.yaml` pins it to the main organization with a header. Verified on Kind with the same versions, and on OpenShift on 2026-12-21: with the header, the operator wrote nothing into a throwaway organization the administrator had opened. Answered unless engineering sees a gap | Engineering | Without it, an administrator who opens a team's organization (step 7) can copy every shared dashboard into it |
 | – | Answered: publish on the rebuilt extension (it's built); storage with real data (learning-only Loki, Mimir, Tempo and a collector); the Grafana Operator from the Software Catalog works on OpenShift (5.26.0) | – | – |
 
