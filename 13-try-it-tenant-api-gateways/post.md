@@ -4,8 +4,8 @@
 Outlet: Red Hat Developer (tutorial), then the Stakater blog, canonical link back.
 Companion to post 12. Validation run: OpenShift 4.21, Service Mesh 3.4.5,
 Red Hat build of Keycloak 26.6, cert-manager Operator 1.21, Multi-Tenant
-Operator 1.10.2, then 1.11.1. Steps 1 to 8, 10 and 11 ran as written, and
-their output is real. Step 9 did not run yet (placeholders). Before review:
+Operator 1.10.2, then 1.11.1. Every step ran as written, and its output is
+real. Before review:
 run again on a clean cluster, with the Template Operator that Multi-Tenant
 Operator ships (the run used a custom build), and re-capture the four
 screenshots there (the run cluster had more tenants). The run cluster's
@@ -550,19 +550,26 @@ filter. Apply the change, and after a minute read the result:
 anna apply -f 09-gateway-v1-4.yaml
 oc get configmap mto-api-gateway-apis -n team-a-dev -o jsonpath='{.data.settings}{"\n"}'
 curl -s --cacert ca.crt -H "Authorization: Bearer $TOKEN" $URL | jq '.headers["x-correlation-id"]'
-anna logs deploy/mto-api-gateway-istio -n team-a-dev --tail=1
+anna logs -n team-a-dev -l gateway.networking.k8s.io/gateway-name=mto-api-gateway --tail=100 | grep /orders/v2 | tail -1
 ```
 
 ```
-[expected output, after the validation run: the settings in use, a correlation ID, and one access log line]
+correlationId: on, header x-correlation-id
+accessLog: envoy (platform default)
+"40a5067d-cefe-44d9-af7b-d9ef6f0310a9"
+[2026-12-21T09:34:52.830Z] "GET /orders/v2/headers HTTP/2" 200 - via_upstream - "-" 0 1297 18 8 ... "40a5067d-cefe-44d9-af7b-d9ef6f0310a9" "orders.team-a.apis.<apps domain>" ...
 ```
+
+The access log line carries the same correlation ID as the call the
+backend got, so the team can follow one call from the gateway to its
+backend.
 
 If the call gets `401`, the token has expired: run the `TOKEN` lines from
 step 6 again.
 
 **What just happened:** the gateway moved to the new version with no work
-by the platform team. The backend gets a correlation ID to log, and each
-call is in the gateway's access log. A setting the platform doesn't allow
+by the platform team, and with no restart of its pods. Each call is in the
+gateway's access log. A setting the platform doesn't allow
 is refused, with the reason in `refusedSettings`.
 
 ## Step 10: Give team-b its own gateway, and keep it out of team-a's

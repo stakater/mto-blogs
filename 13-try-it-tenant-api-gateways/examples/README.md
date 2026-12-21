@@ -1,6 +1,6 @@
 # Example files
 
-These files ran on OpenShift 4.21 in the tutorial's validation run, except `09-gateway-v1-4.yaml`.
+These files ran on OpenShift 4.21 in the tutorial's validation run.
 
 The files used by the tutorial
 [Hands-on: an API gateway for each tenant on OpenShift Service Mesh](../post.md).
