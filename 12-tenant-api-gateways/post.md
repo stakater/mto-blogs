@@ -9,8 +9,8 @@ Title options:
   - One tenant, one API gateway, with the checks built in
   - An API gateway for every team, with no security settings to get wrong
   - Every team its own API gateway on OpenShift Service Mesh
-Screenshots: four, reused from the tutorial's validation run. The list, with
-highlights, is in ../13-try-it-tenant-api-gateways/screenshots/README.md.
+Screenshots: two, reused from the tutorial's validation run (02 and 04). The
+list, with highlights, is in ../13-try-it-tenant-api-gateways/screenshots/README.md.
 -->
 
 A platform team runs OpenShift for forty application teams. Many of them
@@ -46,7 +46,7 @@ of Keycloak issues the callers' tokens.
 - the tenant, and how two small requests become a gateway and a published
   API
 - how one call passes the gateway's checks
-- what teams see on the cluster
+- what teams and the platform see
 - the guardrails security owners will ask about
 
 **Who it's for:** platform engineers and architects who run OpenShift for
@@ -136,9 +136,8 @@ The platform already knows which team owns which namespaces. The API gateway
 extension uses that knowledge. Each tenant can have one gateway, and only
 that tenant's APIs can use it.
 
-Team `team-a` asks for its gateway with one request, in the namespace where
-the gateway should run. It fills in a form in the Multi-Tenant Operator
-Console, or applies the same request as YAML:
+Team `team-a` asks for its gateway with one short request, in the
+namespace where the gateway should run:
 
 ```yaml
 apiVersion: templates.v2.stakater.com/v2alpha1
@@ -183,6 +182,7 @@ derives that rule from the tenant and the API name, so nobody types it.
 | Choose a replica count for each gateway | One gateway per tenant, scaled with its load |
 | Lock each backend to its gateway | On by default for every API in the tenant's mesh namespaces |
 | Upgrade every copy of the chart | The platform installs each new version once. Each team moves with one line, when it is ready |
+| Split a shared gateway's cost between teams | Each tenant's gateway is counted in that tenant's line of Multi-Tenant Operator's cost view |
 | Remove the gateways when a team leaves | Delete the tenant: its gateway and its policies go with it |
 
 ## How it works
@@ -229,35 +229,26 @@ In each case the call never reaches the application.
 
 ## What people see
 
-Everything in this story can be done in the Multi-Tenant Operator Console.
-The platform team creates the tenant in a form. The team then asks for its
-gateway and publishes its API on the console's Template Instances page, by
-filling in each template's parameters. Nobody writes YAML, and nobody sees
+The platform team creates each tenant in the Multi-Tenant Operator Console,
+in a form: its name, its owners, its namespaces and the two mesh labels.
+
+![Multi-Tenant Operator Console, Tenants page: team-a and team-b, highlighted](screenshots/02-mto-console-tenants.png)
+
+The team then sends its two short requests with `oc`, like any other
+manifest. Two status objects in
+its own namespace answer. One says whether its gateway runs, on which
+version, and which host names it serves. The other gives each API's URL and
+the checks in front of it, or the reason a request was refused. Nobody needs to read
 the gateway's configuration.
 
-> 📷 **Screenshot to capture** (`02-mto-console-tenants.png`): Multi-Tenant Operator Console, Tenants page.
-> **Highlight:** `team-a` and `team-b`.
+Each tenant's gateway runs in the tenant's own namespace. So Multi-Tenant
+Operator's cost view counts it as part of the team's cost, next to the
+team's own workloads. Nothing else needs to be set up:
 
-The console then shows each team's requests and their status, and the
-tenant's graph shows what they made.
+![Multi-Tenant Operator Console, Cost Analysis, Overview by tenant: one line each for team-a and team-b, highlighted](screenshots/04-mto-console-cost-per-tenant.png)
 
-> 📷 **Screenshot to capture** (`05-mto-console-template-instances.png`): Multi-Tenant Operator Console, Template Instances page.
-> **Highlight:** `api-gateway` and `orders` in `team-a-dev`, and their status.
-
-> 📷 **Screenshot to capture** (`06-mto-console-tenant-graph.png`): Multi-Tenant Operator Console, tenant `team-a`, Graph tab. To confirm in the validation run.
-> **Highlight:** the tenant, its namespace, the gateway and the route.
-
-OpenShift Service Mesh's console shows the traffic: each tenant's calls go
-through its own gateway.
-
-> 📷 **Screenshot to capture** (`08-mesh-traffic-graph.png`): OpenShift Service Mesh console, traffic graph: calls from the `team-a` gateway to `orders`, and the `team-b` gateway on its own. To confirm in the validation run.
-> **Highlight:** the `team-a` gateway, the edge to `orders`, and no edge between the two tenants.
-
-For the details, a team reads two status objects in its own namespace. One
-says whether its gateway runs and which host names it serves. The other
-gives each API's URL, or the reason a request was refused.
-
-[A short line under each screenshot, after the validation run.]
+A team that publishes more APIs, or gets more traffic, sees its own gateway
+scale, and its own cost grow. No shared gateway bill needs to be split.
 
 ## Guardrails for security owners
 
@@ -308,8 +299,9 @@ support statement for these three filters.]
 The extension's acceptance suite proves each of these with real calls
 through a real gateway: every refusal is paired with an allowed call, and a
 refusal counts only with its status code, or with a refused connection for a
-direct call to a backend. [After the validation run: name the OpenShift and
-Service Mesh versions it ran on.]
+direct call to a backend. The companion tutorial runs the main checks on
+OpenShift 4.21 with OpenShift Service Mesh 3.4, so you can see each one for
+yourself.
 
 ## Try it
 

@@ -1,26 +1,39 @@
 # Screenshots
 
-To be captured in one validation run on [OpenShift version], at 1440×900 and
-2×, so each one matches exactly what the tutorial's steps do. Each file fills
-the slot that names it in [post.md](../post.md).
+Captured in the validation run on OpenShift 4.21, at 1440×900 and 2×, while
+running the tutorial's steps. Each file fills the slot that names it in
+[post.md](../post.md).
+
+**Re-capture all four on the clean-cluster run.** The first run was on a
+shared demo cluster with other tenants: 01 shows them behind the drawer, and
+02 and 04 hide them with a "team" filter. On the clean run, only `team-a`
+and `team-b` exist, so drop the filter.
 
 **Highlight** is what the capture marks on the screen, following the
 [screenshot guideline](../../docs/guidelines/screenshots.md#highlights).
 
 | File | Step | Shows | Highlight | Status |
 |---|---|---|---|---|
-| `01-mto-console-create-tenant.png` | 3 | Multi-Tenant Operator Console, the Create Tenant drawer on the Namespace step, for `team-a` | The namespace `dev` and the two mesh labels | To capture |
-| `02-mto-console-tenants.png` | 3 | Multi-Tenant Operator Console, Tenants page: `team-a` and `team-b` | The rows `team-a` and `team-b` | To capture |
-| `03-mto-console-request-gateway.png` | 4 | Multi-Tenant Operator Console, the Create Instance drawer on the Parameters step, for `api-gateway` in `team-a-dev` | The template `api-gateway` and its one parameter, `version` | To capture |
-| `04-mto-console-publish-api.png` | 5 | Multi-Tenant Operator Console, the Create Instance drawer on the Parameters step, for `orders` | The template `api` and its four parameters | To capture |
-| `05-mto-console-template-instances.png` | 6 | Multi-Tenant Operator Console, Template Instances page: `api-gateway` and `orders` in `team-a-dev` | The two rows, and their status | To capture |
-| `06-mto-console-tenant-graph.png` | 6 | Multi-Tenant Operator Console, tenant `team-a`, Graph tab | The tenant, its namespace, the gateway and the route | To capture. What the Graph tab shows for the gateway's objects is to confirm. If it shows only the namespaces, this becomes the OpenShift console's Topology view of `team-a-dev` |
-| `07-mto-console-two-gateways.png` | 10 | Multi-Tenant Operator Console, Template Instances page: `api-gateway` and `orders` in `team-a-dev`, `api-gateway` and `orders-copy` in `team-b-dev` | The two gateways, one per tenant, and `orders-copy` | To capture |
-| `08-mesh-traffic-graph.png` | 10 | OpenShift Service Mesh console, traffic graph for `team-a-dev` and `team-b-dev` | The `team-a` gateway, the edge to `orders`, and no edge between the two tenants | To capture. Needs the Kiali operator and the Service Mesh console plugin |
+| `01-mto-console-create-tenant.png` | 3 | Multi-Tenant Operator Console, the Create New Tenant drawer on the YAML step, for `team-a` | The namespace `dev`, and the two mesh labels | Re-capture |
+| `02-mto-console-tenants.png` | 3 | Multi-Tenant Operator Console, Tenants page filtered to "team": `team-a` and `team-b` | The rows `team-a` and `team-b` | Re-capture |
+| `03-mto-console-cost-gateway-pods.png` | 11 | Multi-Tenant Operator Console, Cost Analysis, Explore, filtered to tenant `team-a`, with the Controller column: the hourly rows of `mto-api-gateway-istio`, `mto-api-gateway-waypoint` and `orders` | The latest hour's two `mto-api-gateway-istio` rows | Re-capture |
+| `04-mto-console-cost-per-tenant.png` | 11 | Multi-Tenant Operator Console, Cost Analysis, Overview by tenant, filtered to "team" | The rows `team-a` and `team-b` | Re-capture |
 
-01 to 07 are required: they are the screenshots of Multi-Tenant Operator's
-own console, where the tutorial does its work. 02, 05, 06 and 08 are also
-used in the explainer, [post 12](../../12-tenant-api-gateways/post.md). Copy
-those four into `12-tenant-api-gateways/screenshots/` once captured.
+02 and 04 are also used in the explainer,
+[post 12](../../12-tenant-api-gateways/post.md), and copied into
+`12-tenant-api-gateways/screenshots/`.
 
 Command output stays text in the post, not a screenshot.
+
+## Dropped from the first plan
+
+- **The two requests in the console** (old 03, 04, 05 and 07). The
+  Multi-Tenant Operator Console, up to version 1.11.1, lists and creates only
+  the earlier template kind, not the Template Operator v2 requests that the
+  extension uses. The teams send their requests with `oc` instead, and the
+  console shows the tenants and their costs.
+- **The tenant's Graph tab** (old 06). It shows Multi-Tenant Operator's own
+  objects (namespaces, groups, role bindings, quota), not the gateway.
+- **The Service Mesh traffic graph** (old 08). It needs Kiali, the Service
+  Mesh console plugin and user workload monitoring, which the tutorial
+  doesn't install.

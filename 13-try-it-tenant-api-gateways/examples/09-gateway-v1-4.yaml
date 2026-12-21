@@ -1,0 +1,15 @@
+# team-a moves its gateway to version 1.4.0, and turns on a correlation ID:
+# the gateway adds an x-correlation-id header to each call that has none, so
+# the team can follow a call in its logs. Version 1.4.0 also writes the
+# platform's default access log. None of this changes the security of the
+# gateway.
+apiVersion: templates.v2.stakater.com/v2alpha1
+kind: TemplateInstance
+metadata:
+  name: api-gateway
+  namespace: team-a-dev
+spec:
+  templateRef: { name: api-gateway, namespace: mto-api-gateways }
+  parameters:
+    - { name: version,       value: "1.4.0" }
+    - { name: correlationId, value: "on" }

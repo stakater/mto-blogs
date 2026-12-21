@@ -2,65 +2,100 @@
 
 <!--
 Outlet: Red Hat Developer (tutorial), then the Stakater blog, canonical link back.
-Companion to post 12, "One tenant, one API gateway, with the checks built in", which explains why.
-Not run yet: every command and output here comes from the extension's team
-guide and its tests, and changes after the OpenShift validation run.
-Screenshots: each "Screenshot to capture" block is a slot, filled during the
-validation run. The full list, with highlights, is in screenshots/README.md.
+Companion to post 12. Validation run: OpenShift 4.21, Service Mesh 3.4.5,
+Red Hat build of Keycloak 26.6, cert-manager Operator 1.21, Multi-Tenant
+Operator 1.10.2, then 1.11.1. Steps 1 to 8, 10 and 11 ran as written, and
+their output is real. Step 9 did not run yet (placeholders). Before review:
+run again on a clean cluster, with the Template Operator that Multi-Tenant
+Operator ships (the run used a custom build), and re-capture the four
+screenshots there (the run cluster had more tenants). The run cluster's
+router didn't pass two-level host names, so the calls used the port-forward
+from Troubleshooting. The chart reference waits for the release.
 -->
 
-In [One tenant, one API gateway, with the checks built
-in](../12-tenant-api-gateways/post.md), we showed how one tenant definition
-gives a team its own API gateway, with the platform's checks built in. This
-tutorial builds it, step by step, on your own cluster. The explainer is for
-the people deciding; this tutorial is for the engineer who tries it.
+Your teams want to publish APIs. Your security owners want each one behind
+the same checks: a valid token, the right to call that API, a rate limit,
+and no way around the gateway. [One tenant, one API gateway, with the checks
+built in](../12-tenant-api-gateways/post.md) explains how Multi-Tenant
+Operator gives each team such a gateway. This tutorial builds it on your
+own cluster.
 
 By the end you'll have:
 
-- two tenants, `team-a` and `team-b`, each made in the Multi-Tenant Operator
-  Console, and each with its own gateway on OpenShift Service Mesh
-- an API, `orders`, that `team-a` published from the console, with one
-  request and no security settings
-- a caller that gets a token from Red Hat build of Keycloak and calls
-  `orders`
-- proof that the checks hold: no token, a bad token, a token for another
-  API, too many calls, a forged header and a direct call to the backend are
-  all refused
+- two teams, `team-a` and `team-b`, created in the Multi-Tenant Operator
+  Console, each with its own API gateway on Red Hat OpenShift Service Mesh
+- an API, `orders`, published with two short requests and no security
+  settings
+- proof that the gateway stops five kinds of bad calls and overwrites
+  forged headers
+- a gateway that moves to a new version with one edit by the team
+- each team's gateway counted in that team's cost, in Multi-Tenant
+  Operator's cost view
 
-Allow about [time, after the validation run].
+Allow about an hour for steps 1 to 10, most of it waiting for operators.
+The cost view in step 11 fills in about an hour after step 4.
+
+## How this tutorial works
+
+You play three people:
+
+| Who | Does what | Steps |
+|---|---|---|
+| **You, the platform team** (cluster admin) | Installs the operators and the extension once, and creates the tenants | 1 to 3, and 11 |
+| **Anna**, owner of `team-a` | Asks for a gateway, publishes `orders`, tests it, and moves it to a new version | 4 to 7, and 9 |
+| **Ben**, owner of `team-b` | Tries to reach `team-a`'s backend, then asks for his own gateway | 8 and 10 |
+
+Anna and Ben work only in their own namespaces. They never write or change
+the gateway's configuration.
+
+```mermaid
+flowchart LR
+    P[Platform team] -->|installs once| X[API gateway extension]
+    P -->|creates in the console| T[Tenants team-a and team-b]
+    A[Anna, team-a] -->|2 short requests| GA[team-a gateway<br/>token check, API rule,<br/>rate limit, header filter]
+    B[Ben, team-b] -->|1 short request| GB[team-b gateway]
+    C[Caller with a token] --> GA
+    GA -->|only way in| O[orders backend<br/>locked to team-a's gateway]
+    GB -.-x|no way in| O
+```
 
 ## Before you start
 
-You need:
+You need an OpenShift 4.20 or later cluster with cluster-admin access (this
+tutorial was validated on 4.21), and the `oc`, `helm`, `curl`, `jq` and
+`openssl` tools. Use a cluster you can change: step 1 changes a network
+setting for the whole cluster.
 
-- an OpenShift 4.20 or later cluster [exact version after the validation
-  run], with cluster-admin access. Use a cluster you can change: step 1
-  changes a network setting for the whole cluster.
-- the `oc`, `helm`, `curl`, `jq` and `openssl` command-line tools
-- the example files, with your cluster's apps domain filled in. Three of the
-  files use it:
+Get the example files, and fill in your cluster's apps domain:
 
-  ```bash
-  git clone https://github.com/stakater/mto-blogs.git
-  cd mto-blogs/13-try-it-tenant-api-gateways/examples
-  APPS_DOMAIN=$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}')
-  sed -i.orig "s/\[apps domain\]/$APPS_DOMAIN/g" 02-keycloak.yaml 02-values.yaml 10-team-b-own-route.yaml
-  BASE_DOMAIN=apis.$APPS_DOMAIN
-  ```
+```bash
+git clone https://github.com/stakater/mto-blogs.git
+cd mto-blogs/13-try-it-tenant-api-gateways/examples
+APPS_DOMAIN=$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}')
+sed -i.orig "s/\[apps domain\]/$APPS_DOMAIN/g" \
+  02-keycloak.yaml 02-values.yaml 05-orders-api.yaml 10-orders-copy.yaml 10-team-b-own-route.yaml
+BASE_DOMAIN=apis.$APPS_DOMAIN
+```
 
-  The tenants' API host names are under `$BASE_DOMAIN`, and Keycloak is at
-  `keycloak.$APPS_DOMAIN`. Keep this shell open: later steps use both
-  variables.
+Keep this shell open: later steps use both variables. The APIs get host
+names under `$BASE_DOMAIN`, two levels below the apps domain. Check that
+your wildcard DNS record covers them. Both commands should give the same
+address:
 
-Here's what you'll install:
+```bash
+nslookup orders.team-a.$BASE_DOMAIN
+nslookup console-openshift-console.$APPS_DOMAIN
+```
+
+What you'll install:
 
 | Component | Version | From | Job |
 |---|---|---|---|
-| Multi-Tenant Operator | 1.11 | Software Catalog (OperatorHub) | Defines the two tenants, gives the console where you create them and the requests, and runs Template Operator in Managed mode |
+| Multi-Tenant Operator | 1.11 | Software Catalog (OperatorHub) | The tenants, the console, and Template Operator, which turns the teams' requests into gateways |
 | Red Hat OpenShift Service Mesh 3 | 3.4 | Software Catalog (OperatorHub) | Runs each tenant's gateway, in ambient mode, and enforces the policies |
 | Red Hat build of Keycloak | 26.6 | Software Catalog (OperatorHub) | Issues the callers' tokens |
-| cert-manager Operator for Red Hat OpenShift | channel `stable-v1` | Software Catalog (OperatorHub) | Issues the TLS certificates of the gateways and of Keycloak |
-| Redis and PostgreSQL | Red Hat's images | The example files, learning only | Redis holds the rate limit counters; PostgreSQL holds Keycloak's data |
+| cert-manager Operator for Red Hat OpenShift | 1.21 | Software Catalog (OperatorHub) | Issues the TLS certificates |
+| Redis and PostgreSQL | Red Hat's images | The example files, learning only | Rate limit counters, and Keycloak's data |
 | API gateway extension for Multi-Tenant Operator | [release] | Stakater's Helm repository [URL after the release] | Gives each tenant its gateway, with the checks built in |
 
 The Multi-Tenant Operator Basic edition is free with no expiry, and manages
@@ -68,27 +103,31 @@ up to two tenants. That's exactly what this tutorial uses.
 
 ## Step 1: Install the operators
 
-The gateways need a service mesh, an identity provider and certificates.
-Multi-Tenant Operator brings the tenants, Template Operator and the console.
+*Who: the platform team.*
 
 Service Mesh's ambient mode needs the cluster's network in local gateway
-mode. This is a setting for the whole cluster:
+mode. It takes about a minute to roll out:
 
 ```bash
 oc patch networks.operator.openshift.io cluster --type=merge \
   -p '{"spec":{"defaultNetwork":{"ovnKubernetesConfig":{"gatewayConfig":{"routingViaHost":true}}}}}'
 ```
 
-Install the four operators. The second line waits until Multi-Tenant
-Operator has made its configuration:
+Install the four operators, and wait for Multi-Tenant Operator's
+configuration:
 
 ```bash
 oc apply -f 01-operators/            # the four Subscriptions
 until oc -n multi-tenant-operator get integrationconfig tenant-operator-config >/dev/null 2>&1; do sleep 10; done
 ```
 
-Switch on the Template Operator that Multi-Tenant Operator ships with, and
-its console:
+If the Service Mesh operator doesn't start, run `oc get installplan -n
+openshift-operators`. When another operator there uses manual approval,
+this one needs your approval too.
+
+Switch on Template Operator and the console. The patch also makes the
+console's account, `mto@stakater.com`, a privileged user. If your cluster
+already lists other privileged users, add them to it:
 
 ```bash
 oc -n multi-tenant-operator patch integrationconfig tenant-operator-config --type merge -p '{
@@ -98,10 +137,8 @@ oc -n multi-tenant-operator patch integrationconfig tenant-operator-config --typ
   }}'
 ```
 
-Multi-Tenant Operator refuses a namespace without a tenant label, unless it
-lists the namespace as privileged. The mesh, cert-manager, Keycloak and the
-extension are for the platform, not for a team. Add their namespaces to the
-privileged list:
+Multi-Tenant Operator refuses a namespace without a tenant, unless it's
+privileged. The platform's own namespaces are privileged:
 
 ```bash
 oc -n multi-tenant-operator patch integrationconfig tenant-operator-config --type json -p '[
@@ -115,12 +152,7 @@ oc -n multi-tenant-operator patch integrationconfig tenant-operator-config --typ
 ]'
 ```
 
-The patch appends to the defaults (`default`, `openshift*`, `kube*`) and
-keeps them.
-
-Now start the mesh in ambient mode, and check that it offers both gateway
-classes. The gateways use `istio`, and the backend lock uses
-`istio-waypoint`:
+Start the mesh in ambient mode, and check its two gateway classes:
 
 ```bash
 until oc get crd istios.sailoperator.io istiocnis.sailoperator.io ztunnels.sailoperator.io >/dev/null 2>&1; do sleep 10; done
@@ -130,12 +162,15 @@ oc get gatewayclass istio istio-waypoint
 ```
 
 ```
-[expected output, after the validation run]
+istio.sailoperator.io/default condition met
+istiocni.sailoperator.io/default condition met
+ztunnel.sailoperator.io/default condition met
+NAME             CONTROLLER                    ACCEPTED   AGE
+istio            istio.io/gateway-controller   True       1m
+istio-waypoint   istio.io/mesh-controller      True       1m
 ```
 
-Open the console's route, and sign in as `mto@stakater.com` with the
-password Multi-Tenant Operator generated. From step 3 on, you work in this
-console:
+Get the console's address and password, and sign in as `mto@stakater.com`:
 
 ```bash
 oc -n multi-tenant-operator get routes | grep console
@@ -143,18 +178,16 @@ oc -n multi-tenant-operator get secret tenant-operator-console-credentials \
   -o jsonpath='{.data.passwordPlainText}' | base64 -d; echo
 ```
 
-**In production,** pin the Service Mesh version with a `Manual` install plan
-approval, and move to a new minor version only after the extension supports
-it. Give the platform tools a tenant of their own, such as `platform`, so
-Multi-Tenant Operator manages their access like any team's. This tutorial
-uses privileged namespaces to stay within the free edition's two tenants.
+**In production,** pin the Service Mesh version with a `Manual` install
+plan, and give the platform tools a tenant of their own. This tutorial uses
+privileged namespaces to stay within two tenants.
 
 ## Step 2: Install the API gateway extension
 
-The platform team installs the extension once. First, a private certificate
-authority for this tutorial, which signs the certificates of the gateways
-and of Keycloak. Save its certificate in `ca.crt`, so that `curl` trusts
-them:
+*Who: the platform team.*
+
+First, a private certificate authority for the tutorial. `ca.crt` lets
+`curl` trust it:
 
 ```bash
 until oc -n cert-manager get deploy cert-manager-webhook >/dev/null 2>&1; do sleep 10; done
@@ -164,10 +197,8 @@ oc wait --for=condition=Ready certificate/tutorial-ca -n cert-manager --timeout=
 oc get secret tutorial-ca -n cert-manager -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt
 ```
 
-Then Redis, and Keycloak with a realm of two callers. The two `oc create
-secret` commands make Keycloak's database password and the callers' client
-secrets on the cluster, with random values. The realm import reads them, so
-no secret is in the files:
+Then Redis, and Keycloak with two callers. The secrets get random values on
+the cluster, so no secret is in the files:
 
 ```bash
 oc apply -f 02-redis.yaml            # learning only
@@ -179,196 +210,263 @@ oc apply -f 02-keycloak.yaml
 oc wait --for=condition=Done keycloakrealmimports/apis -n keycloak --timeout=10m
 ```
 
-Then the extension. Its values set what every tenant gets: the host names,
-the token issuer, the rate limit tiers and where Redis runs. They also let
-tenant members create the two requests, a right the chart then gives in
-every project. The last file is the quota the two tenants use.
+```
+keycloakrealmimport.k8s.keycloak.org/apis condition met
+```
+
+Then the extension. Its values set what every tenant gets: host names, the
+token issuer, rate limit tiers and the access log:
 
 ```bash
 helm upgrade --install mto-api-gateway [chart reference after the release] \
   -n mto-api-gateways -f 02-values.yaml --wait
-oc get templates.templates.v2.stakater.com -n mto-api-gateways
 oc apply -f 02-quota.yaml
+oc get templates.templates.v2.stakater.com -n mto-api-gateways
 ```
 
 ```
-[expected: mto-extension-api-gateway-parent, api-gateway, api, and api-gateway-policy-v1-0-0 to api-gateway-policy-v1-4-0, one for each gateway version]
+NAME                               AGE
+api                                1m
+api-gateway                        1m
+api-gateway-policy-v1-0-0          1m
+api-gateway-policy-v1-1-0          1m
+api-gateway-policy-v1-2-0          1m
+api-gateway-policy-v1-3-0          1m
+api-gateway-policy-v1-4-0          1m
+mto-extension-api-gateway-parent   1m
 ```
 
-**What just happened:** the chart published the two templates that teams
-use, `api-gateway` and `api`. It also made a default deny for every tenant
-gateway, the rate limit service and the admission policy. No tenant has a
-gateway yet.
+**What just happened:** the chart published two templates for teams,
+`api-gateway` and `api`, and one policy for each gateway version, `1.0.0` to
+`1.4.0`. It also made a default deny for every tenant gateway, the rate
+limit service, and an admission policy that keeps teams away from the
+gateway's configuration.
 
-**In production,** use your organization's certificate authority in place
-of the tutorial's own. Use a Redis and a database that the platform runs
-with persistence and access control, and keep the issuer's realm and
-clients in the platform's own automation. If your platform's roles already
-let tenant members create these requests, keep that right in your roles and
-turn the chart's team access off.
+**In production,** use your own certificate authority, and a Redis and
+database with persistence and access control.
 
-> On OpenShift, `template` and `templateinstance` also name OpenShift's own kinds. That's why every command here writes the full name.
+> On OpenShift, `template` and `templateinstance` also name OpenShift's own kinds. That's why the commands write the full name.
 
 ## Step 3: Create two tenants in the console
 
-Each team is a tenant. You create both in the Multi-Tenant Operator Console,
-with no YAML. Each tenant's namespace joins the ambient mesh and uses the
-waypoint, so that only the team's gateway can call its backends.
+*Who: the platform team.*
 
-In the console, open **Tenants** and click **Create Tenant**. Fill in the
-drawer:
+In the Multi-Tenant Operator Console, open **Tenants** and click **Create
+Tenant**:
 
-1. **Overview:** name `team-a`, quota `small`, from step 2.
-2. **Access Control:** owner, the user `anna` (for `team-b`: `ben`).
-3. **Namespace:** the namespace `dev`, with the tenant prefix, and two
-   labels: `istio.io/dataplane-mode: ambient` and `istio.io/use-waypoint:
-   mto-api-gateway-waypoint`.
+1. **Overview:** name `team-a`, quota `small`.
+2. **Access Control:** owner `anna`. Type the name and press Enter.
+3. **Namespace:** type `dev` in the tenant prefix field and click **+**.
+   On the **Metadata** tab, add two common labels:
+   `istio.io/dataplane-mode` = `ambient` and `istio.io/use-waypoint` =
+   `mto-api-gateway-waypoint`. They put the namespace in the mesh, behind
+   the backend lock.
+4. **YAML:** check it, and click **Create Tenant**.
 
-Click **Create**. Then do the same for `team-b`.
+Do the same for `team-b`, with the owner `ben`.
 
-> 📷 **Screenshot to capture** (`01-mto-console-create-tenant.png`): Multi-Tenant Operator Console, the Create Tenant drawer on the Namespace step, for `team-a`.
-> **Highlight:** the namespace `dev` and the two mesh labels.
+![Multi-Tenant Operator Console, Create New Tenant drawer on the YAML step for team-a: the namespace dev and the two mesh labels, highlighted](screenshots/01-mto-console-create-tenant.png)
 
-> 📷 **Screenshot to capture** (`02-mto-console-tenants.png`): Multi-Tenant Operator Console, Tenants page: `team-a` and `team-b`.
-> **Highlight:** both tenants.
+![Multi-Tenant Operator Console, Tenants page filtered to "team": team-a and team-b, both on quota small, highlighted](screenshots/02-mto-console-tenants.png)
 
-Check the namespaces and their labels:
-
-```bash
-oc get ns -L stakater.com/tenant,istio.io/dataplane-mode,istio.io/use-waypoint
-```
-
-```
-[expected: team-a-dev and team-b-dev, each with its tenant, ambient, and mto-api-gateway-waypoint]
-```
-
-**What just happened:** Multi-Tenant Operator made the namespaces, gave the
-owners their access, and put the mesh labels on them. The extension reads
-the tenant label. It never labels a namespace itself.
-
-## Step 4: team-a asks for its gateway
-
-The team asks for its gateway with one request, in the console. It names
-only the gateway version.
-
-In the console, open **Template Instances** and click **Create
-Instance(s)**. Choose **Template Instance**, then fill in the drawer:
-
-1. **Basic Information:** instance name `api-gateway`, namespace
-   `team-a-dev`, template `api-gateway`.
-2. **Parameters:** `version` = `[the gateway version of the release]`. Click
-   **Add**, then **Create Instance**.
-
-> 📷 **Screenshot to capture** (`03-mto-console-request-gateway.png`): Multi-Tenant Operator Console, the Create Instance drawer on the Parameters step, for `api-gateway` in `team-a-dev`.
-> **Highlight:** the template `api-gateway` and the one parameter, `version`.
-
-Read the gateway's status:
+Check the namespaces:
 
 ```bash
-oc get configmap mto-api-gateway-status.api-gateway -n team-a-dev -o yaml
+oc get ns team-a-dev team-b-dev -L stakater.com/tenant,istio.io/dataplane-mode,istio.io/use-waypoint
 ```
 
 ```
-[expected: status: ok, and the host names *.team-a.<base domain>]
+NAME         STATUS   AGE   TENANT   DATAPLANE-MODE   USE-WAYPOINT
+team-a-dev   Active   1m    team-a   ambient          mto-api-gateway-waypoint
+team-b-dev   Active   1m    team-b   ambient          mto-api-gateway-waypoint
 ```
 
-**What just happened:** Template Operator rendered the gateway in
-`team-a-dev`, and the tenant's policy with the token check and the
-platform's filters. Service Mesh started the gateway pods, with an
-autoscaler. The team wrote no security setting.
-
-## Step 5: Publish the orders API
-
-The team deploys a small echo service as its backend, then publishes it as
-the API `orders`, again in the console. The request names the host, the path
-and the backend, and nothing about security. The echo service is a small
-script on Red Hat's Python image. It answers every path with the headers it
-got, as JSON.
+To act as Anna and Ben, define two shell helpers. Multi-Tenant Operator
+gives a tenant's owners their rights through a group it generates, so each
+helper names that group:
 
 ```bash
-oc apply -f 05-orders-backend.yaml -n team-a-dev
+TEAM_A_OWNERS=$(oc get groups -o name | grep -o 'team-a-owner-group-.*')
+TEAM_B_OWNERS=$(oc get groups -o name | grep -o 'team-b-owner-group-.*')
+anna() { oc --as=anna --as-group="$TEAM_A_OWNERS" "$@"; }
+ben()  { oc --as=ben  --as-group="$TEAM_B_OWNERS" "$@"; }
+echo $TEAM_A_OWNERS $TEAM_B_OWNERS
+anna auth can-i create templateinstances.templates.v2.stakater.com -n team-a-dev
+ben  auth can-i create templateinstances.templates.v2.stakater.com -n team-a-dev
 ```
 
-In the console, click **Create Instance(s)** again:
+```
+team-a-owner-group-<id> team-b-owner-group-<id>
+yes
+no
+```
 
-1. **Basic Information:** instance name `orders`, namespace `team-a-dev`,
-   template `api`.
-2. **Parameters:** `host` = `orders.team-a.` followed by your base domain
-   (`echo $BASE_DOMAIN`), `path` = `/orders/v2`, `service` = `orders`,
-   `port` = `80`. Click **Add** after each one, then **Create Instance**.
+Anna may make requests in her team's namespace; Ben may not. If the first
+line is empty, wait a minute and run the commands again.
 
-> 📷 **Screenshot to capture** (`04-mto-console-publish-api.png`): Multi-Tenant Operator Console, the Create Instance drawer on the Parameters step, for `orders`.
-> **Highlight:** the template `api` and its four parameters.
+**In production,** people sign in through your identity provider. The
+[one-login tutorial](../04-try-it-one-login-for-tenant-members/post.md)
+connects one.
 
-**What just happened:** the extension rendered the route to the tenant's
-gateway, the rule that lets in only callers whose token names
-`api.team-a.orders`, and the backend lock on the Service `orders`.
+## Step 4: Anna asks for team-a's gateway
 
-## Step 6: See the tenant's gateway in the console
+*Who: Anna.*
 
-The console shows both requests, and what they made, under the tenant.
+This is the whole request:
 
-Open **Template Instances**. Both `api-gateway` and `orders` are in
-`team-a-dev`, with their status. Then open **Tenants**, click `team-a`, and
-open its **Graph** tab.
+```yaml
+apiVersion: templates.v2.stakater.com/v2alpha1
+kind: TemplateInstance
+metadata:
+  name: api-gateway
+  namespace: team-a-dev
+spec:
+  templateRef: { name: api-gateway, namespace: mto-api-gateways }
+  parameters:
+    - { name: version, value: "1.3.0" }
+```
 
-> 📷 **Screenshot to capture** (`05-mto-console-template-instances.png`): Multi-Tenant Operator Console, Template Instances page.
-> **Highlight:** `api-gateway` and `orders` in `team-a-dev`, and their status.
-
-> 📷 **Screenshot to capture** (`06-mto-console-tenant-graph.png`): Multi-Tenant Operator Console, tenant `team-a`, Graph tab. To confirm in the validation run: which of the gateway's objects the graph shows.
-> **Highlight:** the tenant, its namespace, and the gateway and route under it.
-
-The API's own status gives its URL:
+It names only the gateway version. Anna moves to a newer one in step 9.
 
 ```bash
-oc get configmap api.orders -n team-a-dev -o jsonpath='{.data.status}{"\n"}{.data.url}{"\n"}'
+anna apply -f 04-gateway.yaml
+oc get configmap mto-api-gateway-status.api-gateway -n team-a-dev -o jsonpath='{.data}' | jq .
+```
+
+Within a minute:
+
+```json
+{
+  "gateway": "mto-api-gateway",
+  "hostnames": "*.team-a.apis.<apps domain>",
+  "status": "ok",
+  "tenant": "team-a",
+  "version": "1.3.0",
+  "versionsAllowed": "1.0.0,1.1.0,1.2.0,1.3.0,1.4.0"
+}
+```
+
+**What just happened:** Template Operator made a gateway for `team-a`'s
+host names only, with the token check and the platform's header and rate
+limit filters. Service Mesh started its pods, with an autoscaler. Anna
+wrote no security setting: the request has no field for one.
+
+## Step 5: Anna publishes the orders API
+
+*Who: Anna.*
+
+The backend is a small echo service that answers with the headers it got.
+The API request names the host, the path and the backend, and nothing about
+security:
+
+```yaml
+apiVersion: templates.v2.stakater.com/v2alpha1
+kind: TemplateInstance
+metadata:
+  name: orders                    # the API name
+  namespace: team-a-dev
+spec:
+  templateRef: { name: api, namespace: mto-api-gateways }
+  parameters:
+    - { name: host,    value: "orders.team-a.apis.<apps domain>" }
+    - { name: path,    value: /orders/v2 }
+    - { name: service, value: orders }
+    - { name: port,    value: "80" }
+```
+
+```bash
+anna apply -f 05-orders-backend.yaml -f 05-orders-api.yaml
+```
+
+Within a minute, the API's status shows its URL and its checks:
+
+```bash
+oc get configmap api.orders -n team-a-dev -o jsonpath='{.data}' | jq .
+```
+
+```json
+{
+  "backend": "orders:80",
+  "backendLock": "on",
+  "gateway": "team-a-dev/mto-api-gateway",
+  "issuers": "keycloak",
+  "rateLimit": "on",
+  "rule": "api.team-a.orders",
+  "status": "ok",
+  "url": "https://orders.team-a.apis.<apps domain>/orders/v2"
+}
+```
+
+A caller may use `orders` only if its token has the role
+`api.team-a.orders`. The platform derives this rule from the tenant and the
+API name, so nobody can widen it. The tenant also gets one list of all its
+APIs:
+
+```bash
+oc get configmap mto-api-gateway-apis -n team-a-dev -o jsonpath='{.data.apis}{"\n"}'
 ```
 
 ```
-[expected: ok, and the URL https://orders.team-a.<base domain>/orders/v2]
+team-a-dev/orders: https://orders.team-a.apis.<apps domain>/orders/v2, rule api.team-a.orders, rate limit on, backend lock on
 ```
 
-## Step 7: Call the API with a token
+## Step 6: Call the API with a token
 
-The realm from step 2 has two callers. `shop` may use `orders`, at tier
-`silver`. `bare` may use no API. Get a token for `shop` and call the API:
+*Who: Anna, as a caller.*
+
+The realm has two callers: `shop` may use `orders` at tier `silver`, and
+`bare` may use no API. Get a token for `shop`, and call:
 
 ```bash
 SHOP_SECRET=$(oc get secret api-callers -n keycloak -o jsonpath='{.data.shop}' | base64 -d)
 TOKEN=$(printf '%s' "$SHOP_SECRET" | curl -s --cacert ca.crt https://keycloak.$APPS_DOMAIN/realms/apis/protocol/openid-connect/token \
   -d grant_type=client_credentials -d client_id=shop --data-urlencode client_secret@- | jq -r .access_token)
-curl -s --cacert ca.crt -H "Authorization: Bearer $TOKEN" https://orders.team-a.$BASE_DOMAIN/orders/v2/headers | jq .
+URL=https://orders.team-a.$BASE_DOMAIN/orders/v2/headers
+curl -s --cacert ca.crt -H "Authorization: Bearer $TOKEN" $URL | jq .
+```
+
+The echo shows what reached the backend (shortened):
+
+```json
+{
+  "method": "GET",
+  "path": "/orders/v2/headers",
+  "headers": {
+    "host": "orders.team-a.apis.<apps domain>",
+    "x-sub": "shop",
+    "x-roles": "WyJhcGkudGVhbS1hLm9yZGVycy5zaWx2ZXIiXQ==",
+    ...
+  }
+}
+```
+
+The gateway checked the token, then told the backend who called: `x-sub` is
+the caller, and `x-roles` its roles, in base64. Decode them:
+
+```bash
+curl -s --cacert ca.crt -H "Authorization: Bearer $TOKEN" $URL | jq -r '.headers["x-roles"]' | base64 -d; echo
 ```
 
 ```
-[expected: the echo's JSON: the path /orders/v2/headers, and the headers x-sub and x-roles, which the gateway set from the token]
+["api.team-a.orders.silver"]
 ```
 
-A token lasts 30 minutes, so steps 8 and 9 can use the same one.
+A token lasts 30 minutes. **In production,** callers keep their client
+secrets in a secret store.
 
-**In production,** callers keep their client secrets in a secret store,
-never in a shell variable.
+## Step 7: See what the gateway refuses
 
-## Step 8: See what the gateway refuses
+*Who: Anna.*
 
-Each check has its own answer, so a team can tell them apart without reading
-the gateway's configuration. First get a token for `bare`, the caller that
-may use no API:
+Get a token for `bare`, then make the calls the gateway must refuse:
 
 ```bash
 BARE_SECRET=$(oc get secret api-callers -n keycloak -o jsonpath='{.data.bare}' | base64 -d)
 BARE_TOKEN=$(printf '%s' "$BARE_SECRET" | curl -s --cacert ca.crt https://keycloak.$APPS_DOMAIN/realms/apis/protocol/openid-connect/token \
   -d grant_type=client_credentials -d client_id=bare --data-urlencode client_secret@- | jq -r .access_token)
-```
-
-Then make the calls the gateway must refuse:
-
-```bash
-URL=https://orders.team-a.$BASE_DOMAIN/orders/v2/headers
 curl -s --cacert ca.crt -o /dev/null -w '%{http_code}\n' $URL                                         # no token
 curl -s --cacert ca.crt -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer not-a-token' $URL  # an invalid token
 curl -s --cacert ca.crt -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $BARE_TOKEN" $URL  # no right to orders
-for i in $(seq 1 15); do curl -s --cacert ca.crt -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" $URL; done | sort | uniq -c
 curl -s --cacert ca.crt -H "Authorization: Bearer $TOKEN" -H 'x-sub: admin' $URL | jq '.headers["x-sub"]'  # a forged header
 ```
 
@@ -376,128 +474,210 @@ curl -s --cacert ca.crt -H "Authorization: Bearer $TOKEN" -H 'x-sub: admin' $URL
 403
 401
 403
-[expected: up to 10 x 200, then 429 for the rest]
-[expected: "shop", the x-sub from the token, not admin]
+"shop"
 ```
 
-Tier `silver` allows 10 calls a minute. If step 7's call was in the same
-minute, you see one 200 fewer.
-
-**What just happened:** the refused calls never reached `orders`. The last
-call did, with the `x-sub` from the token, because the gateway removed the
-caller's copy first.
-
-## Step 9: Prove that only the gateway reaches the backend
-
-A token check at the gateway means little if anyone in the cluster can call
-the backend directly. Try it from a pod in `team-b`'s namespace:
+Then the rate limit. Tier `silver` allows 10 calls a minute:
 
 ```bash
-oc run intruder -n team-b-dev --as=ben --rm -i --restart=Never \
-  --image=registry.access.redhat.com/ubi9/ubi -- curl -s -o /dev/null -w '%{http_code}\n' http://orders.team-a-dev.svc/headers
+sleep $((60 - 10#$(date +%S)))     # wait for the next minute
+for i in $(seq 1 15); do curl -s --cacert ca.crt -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" $URL; done | sort | uniq -c
 ```
 
 ```
+  10 200
+   5 429
+```
+
+| The call | The answer | The check |
+|---|---|---|
+| No token | `403` | The platform's floor: no call passes without a token |
+| An invalid token | `401` | The token check |
+| No right to `orders` | `403` | The API rule, `api.team-a.orders` |
+| Over the caller's tier | `429` | The rate limit, per caller and API |
+| A forged `x-sub` | `200`, with `x-sub: shop` | The header filter overwrites it from the token |
+
+The refused calls never reached `orders`.
+
+## Step 8: Prove that only the gateway reaches the backend
+
+*Who: Ben, as an intruder.*
+
+Ben starts a pod in his namespace, waits until it's in the mesh, and calls
+`team-a`'s backend directly, then its health path:
+
+```bash
+ben run intruder -n team-b-dev --image=registry.access.redhat.com/ubi9/ubi -- sleep 600
+ben wait --for=condition=Ready pod/intruder -n team-b-dev --timeout=2m
+ben exec intruder -n team-b-dev -- curl -s -o /dev/null -w '%{http_code}\n' http://orders.team-a-dev.svc/headers
+ben exec intruder -n team-b-dev -- curl -s -o /dev/null -w '%{http_code}\n' http://orders.team-a-dev.svc/healthz
+ben delete pod intruder -n team-b-dev
+```
+
+```
+pod/intruder created
+pod/intruder condition met
 403
+200
+pod "intruder" deleted
 ```
 
 **What just happened:** the waypoint in `team-a-dev` refused the call,
-because it didn't come from `team-a`'s gateway. Health and metrics paths
-stay open, so probes and monitoring keep working.
+because it didn't come from `team-a`'s gateway. The same holds for a pod in
+`team-a`'s own namespace. Health and metrics paths stay open for probes and
+monitoring. The lock covers mesh callers that use the Service's name. A pod
+outside the mesh, or a call to a pod's IP address, isn't covered; the
+extension's documentation lists the platform settings for these cases.
 
-## Step 10: Give team-b its own gateway
+## Step 9: Move to a new gateway version, and tune it
 
-The second tenant asks for its gateway the same way, in the console: a
-Template Instance `api-gateway` in `team-b-dev`, from the template
-`api-gateway`, with the same version. Then it tries two things it must not
-do.
+*Who: Anna.*
 
-First, in the console, it publishes an API `orders-copy` in `team-b-dev`,
-from the template `api`, on `team-a`'s host: `host` = `orders.team-a.`
-followed by your base domain, `path` = `/orders/v2`, `service` =
-`orders-copy`, `port` = `80`.
-The console creates the request, and the extension refuses it:
+The platform installs each gateway version once, and each team moves when
+it is ready. Version `1.4.0` adds the platform's default access log. Anna
+moves to it, and turns on a correlation ID in the same edit:
+
+```yaml
+  parameters:
+    - { name: version,       value: "1.4.0" }
+    - { name: correlationId, value: "on" }   # an x-correlation-id on every call
+```
+
+A team's settings never touch the token check, the API rule or the header
+filter. Apply the change, and after a minute read the result:
 
 ```bash
-oc get configmap mto-api-gateway-status.api-gateway -n team-b-dev -o jsonpath='{.data.status}{"\n"}'
-oc get configmap api.orders-copy -n team-b-dev -o yaml
+anna apply -f 09-gateway-v1-4.yaml
+oc get configmap mto-api-gateway-apis -n team-a-dev -o jsonpath='{.data.settings}{"\n"}'
+curl -s --cacert ca.crt -H "Authorization: Bearer $TOKEN" $URL | jq '.headers["x-correlation-id"]'
+anna logs deploy/mto-api-gateway-istio -n team-a-dev --tail=1
 ```
 
 ```
-ok
-[expected: status: refused, and the reason: the host is not one of team-b's host names]
+[expected output, after the validation run: the settings in use, a correlation ID, and one access log line]
 ```
 
-Then it writes its own route to `team-a`'s gateway, past the `api` template:
+If the call gets `401`, the token has expired: run the `TOKEN` lines from
+step 6 again.
+
+**What just happened:** the gateway moved to the new version with no work
+by the platform team. The backend gets a correlation ID to log, and each
+call is in the gateway's access log. A setting the platform doesn't allow
+is refused, with the reason in `refusedSettings`.
+
+## Step 10: Give team-b its own gateway, and keep it out of team-a's
+
+*Who: Ben.*
+
+Ben asks for his gateway the same way, then tries two things he must not
+do: publish an API on `team-a`'s host, and write his own route to
+`team-a`'s gateway:
 
 ```bash
-oc apply -f 10-team-b-own-route.yaml --as=ben
+ben apply -f 10-team-b-gateway.yaml -f 10-orders-copy.yaml
 ```
 
 ```
-[expected: the admission policy mto-api-gateway-tenant-kinds denies the request: in a tenant namespace, only the API gateway extension makes an HTTPRoute]
+templateinstance.templates.v2.stakater.com/api-gateway created
+templateinstance.templates.v2.stakater.com/orders-copy created
 ```
 
-> 📷 **Screenshot to capture** (`07-mto-console-two-gateways.png`): Multi-Tenant Operator Console, Template Instances page after this step: `api-gateway` and `orders` in `team-a-dev`, `api-gateway` and `orders-copy` in `team-b-dev`.
-> **Highlight:** the two gateways, one per tenant, and `orders-copy`.
+The cluster takes both requests. After a minute, read their status, then
+try the route:
 
-OpenShift Service Mesh's console shows the traffic of steps 7 to 10: every
-call to `orders` went through `team-a`'s gateway, and `team-b`'s gateway
-never reached it. [Validation run: this view needs the Kiali operator and
-the Service Mesh console plugin. Add them to step 1, or drop this
-screenshot.]
+```bash
+oc get configmap mto-api-gateway-status.api-gateway -n team-b-dev -o jsonpath='{.data.status} {.data.hostnames}{"\n"}'
+oc get configmap api.orders-copy -n team-b-dev -o jsonpath='{.data.status}: {.data.reason}{"\n"}'
+ben apply -f 10-team-b-own-route.yaml
+```
 
-> 📷 **Screenshot to capture** (`08-mesh-traffic-graph.png`): OpenShift Service Mesh console, traffic graph for `team-a-dev` and `team-b-dev`: calls from the `team-a` gateway to `orders`, and the `team-b` gateway on its own.
-> **Highlight:** the `team-a` gateway, the edge to `orders`, and no edge between the two tenants.
+```
+ok *.team-b.apis.<apps domain>
+refused: host "orders.team-a.apis.<apps domain>" is not one of tenant team-b's host names (*.team-b.apis.<apps domain>)
+The httproutes "orders-copy" is invalid: : ValidatingAdmissionPolicy 'mto-api-gateway-tenant-kinds' with binding 'mto-api-gateway-tenant-kinds' denied request: in a tenant namespace, only the API gateway extension makes a HTTPRoute: ben may not create one or change its spec, labels or annotations
+```
 
-**What just happened:** each tenant has its own gateway and its own host
-names. A tenant can publish APIs only on its own names, and only through the
-`api` template. That's the boundary the tenant definition draws, carried
-into the gateway.
+**What just happened:** `team-b` got its own gateway and host names, and
+the platform team did nothing for it. The extension refused the API on
+`team-a`'s host, with the reason, and the admission policy refused the
+route. The tenant boundary holds in the gateway too.
+
+## Step 11: See each team's gateway in its cost
+
+*Who: the platform team.*
+
+Each gateway runs in its tenant's namespace, so its cost is the team's
+cost. In the console, open **Cost Analysis**, **Explore**. Add the filter
+**Tenant** **is** `team-a`. Under **Columns**, turn on **Controller** and
+turn off **Name**. You see `team-a`'s gateway pods, the waypoint pods of the
+backend lock, and `orders`, hour by hour:
+
+![Multi-Tenant Operator Console, Cost Analysis, Explore, filtered to tenant team-a: the hourly rows of mto-api-gateway-istio, mto-api-gateway-waypoint and orders in team-a-dev, with the gateway's rows highlighted](screenshots/03-mto-console-cost-gateway-pods.png)
+
+Then open **Cost Analysis**, **Overview**, by **Tenants**. Each team is one
+line, and its gateway is counted in it:
+
+![Multi-Tenant Operator Console, Cost Analysis, Overview by tenant, filtered to "team": one line each for team-a and team-b, highlighted](screenshots/04-mto-console-cost-per-tenant.png)
+
+**What just happened:** beyond the cost view you switched on in step 1,
+nothing was set up. A team with more APIs or more traffic sees its own
+gateway scale, and its own cost grow.
+
+## Troubleshooting
+
+- **A request has no status:** read Template Operator's log, `oc -n
+  multi-tenant-operator logs deploy/template-operator-v2-controller-manager
+  --tail=20`.
+- **A backend never gets ready, in a namespace with NetworkPolicies:** in
+  ambient mode, health checks come from `169.254.7.127`. Allow it.
+- **Calls get `503` after the nodes restarted:** restart the backend's pods,
+  for example `anna rollout restart deploy/orders -n team-a-dev`.
+- **The rate limit service can't pull its image:** it comes from Docker
+  Hub. Set `rateLimit.service.image` in `02-values.yaml` to a mirror.
+- **A call hangs, or `curl` gets another certificate:** your router doesn't
+  get the two-level host names. To try the API anyway, run `oc port-forward
+  -n openshift-ingress svc/router-internal-default 9443:443` in a second
+  shell, and add `--connect-to ::127.0.0.1:9443` to each `curl`.
 
 ## Clean up
 
-Remove the teams' requests first, so the extension removes their gateways
-and policies. Then remove the platform parts, in the reverse order of the
-install. The chart keeps the token floor and the default deny when you
-uninstall it, so that a gateway left behind never serves without a token
-check. Delete those two by hand. [Order to confirm in the validation run.]
+Remove the requests first, so the extension removes the gateways. The chart
+keeps the token floor and the default deny when you uninstall it, so delete
+those by hand. Multi-Tenant Operator keeps a deleted tenant's namespaces, so
+delete them too:
 
 ```bash
-oc delete templateinstances.templates.v2.stakater.com --all -n team-a-dev --as=anna
-oc delete templateinstances.templates.v2.stakater.com --all -n team-b-dev --as=ben
+anna delete templateinstances.templates.v2.stakater.com --all -n team-a-dev
+ben  delete templateinstances.templates.v2.stakater.com --all -n team-b-dev
 helm uninstall mto-api-gateway -n mto-api-gateways
 oc delete authorizationpolicy mto-api-gateway-token-floor mto-api-gateway-default-deny -n istio-system
-oc delete tenants.tenantoperator.stakater.com team-a team-b   # or Delete in the console's Tenants page
-oc delete -f 02-quota.yaml
-oc delete -f 02-keycloak.yaml -f 02-redis.yaml
-oc delete -f 02-ca-issuer.yaml
+oc delete tenants.tenantoperator.stakater.com team-a team-b
+oc delete namespace team-a-dev team-b-dev
+oc delete -f 02-quota.yaml -f 02-keycloak.yaml -f 02-redis.yaml -f 02-ca-issuer.yaml
 oc delete -f 01-mesh/ -f 01-operators/
 oc delete csv -n openshift-operators -l operators.coreos.com/servicemeshoperator3.openshift-operators
 oc delete namespace cert-manager
 ```
 
-Deleting a Subscription leaves its operator running, so the second-last line
-removes the Service Mesh operator. The network setting from step 1 stays. If
-the cluster used shared gateway mode before, set `routingViaHost` back to
-`false`.
+The network setting from step 1 stays. If the cluster used shared gateway
+mode before, set `routingViaHost` back to `false`.
 
 ## What you built
 
 Two teams, each with its own API gateway on OpenShift Service Mesh, from one
-tenant definition and one small request. `team-a` published an API without
-writing a single security setting. Its gateway checked every token, let in
-only callers allowed to use `orders`, limited them to their tier, removed
-forged headers, and was the only way to reach the backend. `team-b` couldn't
-use `team-a`'s host names or write its own route.
+tenant definition and two short requests. `team-a` published an API without
+one security setting. Its gateway checked every token, let in only allowed
+callers, held each to its tier, overwrote forged headers, and was the only
+way to the backend. The team moved to a new gateway version with one edit.
+`team-b` couldn't use `team-a`'s host names. And each gateway was counted in
+its team's cost.
 
-Left out on purpose: shared host names split by path, internal host names,
-backends outside the cluster, and the team's optional settings, such as an
-access log or extra headers from the token. The extension's team guide
-covers each of them. [Link after the release.]
+Left out on purpose: methods and paths for each API, shared and internal
+host names, backends outside the cluster, and tracing. The extension's team
+guide covers them. [Link after the release.]
 
-The free edition stops at two tenants. When a third team arrives, that's
-where Multi-Tenant Operator Enterprise comes in.
+The free edition stops at two tenants. When a third team wants its gateway,
+that's where Multi-Tenant Operator Enterprise comes in.
 
 ## About Multi-Tenant Operator
 

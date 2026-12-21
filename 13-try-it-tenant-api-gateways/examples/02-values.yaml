@@ -8,8 +8,8 @@ templateOperator:
   serviceAccountName: tenant-operator-template-operator-v2
   namespace: multi-tenant-operator
 
-# Tenant owners and editors may create the two requests in the console. The
-# chart grants this right in every project.
+# Tenant owners and editors may create the two requests, api-gateway and
+# api, in their own namespaces. The chart grants this right in every project.
 teamAccess:
   templateInstances: true
 
@@ -58,6 +58,13 @@ rateLimit:
   service:
     autoscaling: { enabled: false }
     replicas: 1
+
+# The access log a team may turn on. "envoy" is the mesh's built-in
+# provider: one line per call in the gateway pod's log. Gateways on version
+# 1.4.0 or later write it by default; a team can turn it off.
+telemetry:
+  accessLogProviders: [envoy]
+  defaultAccessLog: envoy
 
 # The backend lock: a waypoint in each backend namespace. Two pods are
 # enough to learn on.
