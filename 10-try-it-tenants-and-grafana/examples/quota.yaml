@@ -1,0 +1,10 @@
+# Every tenant names a Quota. The console's form offers the ones that exist,
+# so create it first. This one only caps the number of pods.
+apiVersion: tenantoperator.stakater.com/v1beta1
+kind: Quota
+metadata:
+  name: small
+spec:
+  resourcequota:
+    hard:
+      pods: "10"

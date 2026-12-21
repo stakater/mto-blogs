@@ -1,0 +1,39 @@
+# Values for the Grafana extension's chart. Everything not set here keeps the
+# chart's default. The tutorial replaces <dex host> before installing.
+
+# The Grafana resource from grafana.yaml. The chart is installed into its
+# namespace.
+grafana:
+  name: grafana
+
+# Multi-Tenant Operator runs Template Operator under this ServiceAccount.
+templateOperator:
+  serviceAccountName: tenant-operator-template-operator-v2
+  namespace: multi-tenant-operator
+
+# A deleted tenant's organization goes after one minute, so the tutorial can
+# show it. The default is five, and a tenant that comes back in time keeps its
+# organization and everything in it.
+organizations:
+  deletionPolicy: Delete
+  deletionGracePeriod: 1m
+
+sso:
+  # The client secret, from the Secret the tutorial creates.
+  clientSecretRef: {name: grafana-oauth, key: client-secret}
+  # Members of this group become Grafana's server administrators.
+  serverAdminGroups: [cluster-admin]
+  # How a tenant's groups become roles in its organization: acme-owners are
+  # Admin in acme, acme-editors Editor, acme-viewers Viewer.
+  rolePatterns:
+    owner:  {pattern: "{{ .Tenant }}-{{ .Role }}s", role: Admin}
+    editor: {pattern: "{{ .Tenant }}-{{ .Role }}s", role: Editor}
+    viewer: {pattern: "{{ .Tenant }}-{{ .Role }}s", role: Viewer}
+  settings:
+    name: Dex
+    clientId: grafana
+    # The browser goes to authUrl, on Dex's route. Grafana calls the other two
+    # inside the cluster.
+    authUrl: https://<dex host>/dex/auth
+    tokenUrl: http://dex.multi-tenant-operator.svc:5556/dex/token
+    apiUrl: http://dex.multi-tenant-operator.svc:5556/dex/userinfo

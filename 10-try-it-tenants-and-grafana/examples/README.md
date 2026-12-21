@@ -7,13 +7,19 @@ the tutorial for the steps.
 | File | Used in | What |
 |---|---|---|
 | [grafana.yaml](grafana.yaml) | Step 2 | One Grafana, run by the Grafana Operator, with a route |
+| [telemetry.yaml](telemetry.yaml) | Step 2 | Loki behind a small gateway, Mimir and Tempo: storage for each team's logs, metrics and traces. For learning only |
+| [collector.yaml](collector.yaml) | Step 2 | The collector (Grafana Alloy): each team's data, under the team from its namespace label. For learning only |
 | [dex-people.yaml](dex-people.yaml) | Step 3 | Anna and Ben, in the Dex that ships with Multi-Tenant Operator. For learning only |
 | [dex-client.yaml](dex-client.yaml) | Step 3 | Grafana, registered as a client of Dex |
-| [grafana-extension.yaml](grafana-extension.yaml) | Step 5 | The Grafana extension's configuration: which Grafana, how people sign in, and the group pattern |
-| [tenants.yaml](tenants.yaml) | Step 6 | Two tenants, `acme` and `globex`, and their `Quota` |
-| [datasource.yaml](datasource.yaml) | Step 7 | One data source for every tenant |
-| [dashboard.yaml](dashboard.yaml) | Step 8 | One dashboard for every tenant |
-| [dashboard-acme-only.yaml](dashboard-acme-only.yaml) | Step 10 | A dashboard for `acme` only |
+| [values.yaml](values.yaml) | Step 4 | The Grafana extension's chart: which Grafana, how people sign in, and the group pattern |
+| [shared.yaml](shared.yaml) | Step 5 | The data sources, folder and dashboards, written once for every team |
+| [quota.yaml](quota.yaml) | Step 6 | The quota the tenants name in the console |
+| [acme-app.yaml](acme-app.yaml) | Step 8 | `acme`'s app: checkout and payments |
+| [globex-app.yaml](globex-app.yaml) | Step 8 | `globex`'s app: shipping and tracking |
+| [dashboard-acme-only.yaml](dashboard-acme-only.yaml) | Step 11 | A dashboard for `acme` only |
 
-None of these files has run on OpenShift yet. The tutorial's validation run
-checks them.
+`telemetry.yaml`, `shared.yaml` and `acme-app.yaml` are what ran on the
+validation cluster, with a test label taken out and some names made clearer.
+`collector.yaml` is the cluster's collector with a route for `globex` in
+place of another team's. `globex-app.yaml` is `acme-app.yaml` with other
+names.
