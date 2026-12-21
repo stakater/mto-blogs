@@ -1,8 +1,9 @@
 // Shared by the capture scripts: addresses read from the cluster, sign-ins
 // that keep secrets in memory, the highlight from the screenshot guideline,
 // and the "refresh until it appears" loop of the recording guideline.
+import { request } from 'playwright';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -25,6 +26,12 @@ export const contextOptions = (width = 1440, height = 900) => ({
   ignoreHTTPSErrors: true,
 });
 
+// A Playwright error ends with a call log that lists the values typed and the
+// headers sent, cookies and passwords included. Rethrow its first line only.
+export const firstLine = (what) => (e) => {
+  throw new Error(`${what}: ${String(e?.message).split('\n')[0]}`);
+};
+
 // A person's Grafana session, saved by signin.mjs. It signs in as them, so it
 // lives outside the repository.
 export const sessionFile = (who) =>
@@ -36,45 +43,74 @@ export function savedSession(who) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
+// Grafana renews a session's token on a page load, and then no longer takes
+// the old one: save the renewed session for the next run.
+export async function saveSession(who, context) {
+  const file = sessionFile(who);
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  // An older file may have a wider mode, which a write would keep.
+  rmSync(file, { force: true });
+  writeFileSync(file, JSON.stringify(await context.storageState()), { mode: 0o600 });
+}
+
 export const pause = (page, ms = 1500) => page.waitForTimeout(ms);
 
 // The highlight from docs/guidelines/screenshots.md, drawn in the page.
-// inside: for an element whose container clips an outline drawn round it.
+// inside: for an element whose container clips an outline drawn round it;
+// the outline then sits 3 px inside the element.
 export async function highlight(locator, { inside = false } = {}) {
   await locator.scrollIntoViewIfNeeded();
   await locator.evaluate((el, offset) => {
+    el.dataset.captureHighlight ??= JSON.stringify([el.style.outline, el.style.outlineOffset, el.style.borderRadius]);
     el.style.outline = '3px solid #EA7845';
     el.style.outlineOffset = offset;
     el.style.borderRadius = '6px';
   }, inside ? '-3px' : '4px');
 }
 
-// Reload until the element appears: consoles don't update on their own.
-export async function refreshUntil(page, locator, { timeout = 300000, every = 3000 } = {}) {
+// Takes off the highlights, and leaves the page's own styles as they were.
+export const clearHighlights = (page) => page.evaluate(() => {
+  for (const el of document.querySelectorAll('[data-capture-highlight]')) {
+    [el.style.outline, el.style.outlineOffset, el.style.borderRadius] = JSON.parse(el.dataset.captureHighlight);
+    delete el.dataset.captureHighlight;
+  }
+});
+
+// Reload until the element appears: consoles don't update on their own. The
+// recording guideline asks for a reload every 2 seconds.
+export async function refreshUntil(page, locator, { timeout = 300000, every = 2000 } = {}) {
   const deadline = Date.now() + timeout;
   for (;;) {
-    if (await locator.first().isVisible().catch(() => false)) return;
+    // The wait before the first reload also lets a click's request finish.
+    if (await locator.first().waitFor({ timeout: every }).then(() => true, () => false)) return;
     if (Date.now() > deadline) throw new Error(`never appeared: ${locator}`);
-    await page.waitForTimeout(every);
-    await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
-    await locator.first().waitFor({ timeout: every }).catch(() => {});
+    await page.reload({ waitUntil: 'domcontentloaded' }).catch((e) => {
+      // After Ctrl-C the browser is gone: stop, don't spin.
+      if (page.isClosed()) throw new Error('the page closed');
+      console.error(`reload failed, trying again: ${String(e.message).split('\n')[0]}`);
+    });
   }
 }
 
 // --- Grafana ----------------------------------------------------------------
 
-// Grafana's administrator: the password is read from the cluster, in memory.
-// Grafana signs in through Dex on its own, so the form is behind
-// disableAutoLogin.
-export async function grafanaAdminState(browser) {
+// Grafana's administrator, read from the cluster into memory only.
+function grafanaAdminCredentials() {
   const ns = process.env.GRAFANA_NAMESPACE ?? 'observability';
   const field = (k) => Buffer.from(oc('-n', ns, 'get', 'secret', 'grafana-admin-credentials',
     '-o', `jsonpath={.data.${k}}`), 'base64').toString();
+  return { username: field('GF_SECURITY_ADMIN_USER'), password: field('GF_SECURITY_ADMIN_PASSWORD') };
+}
+
+// Grafana signs in through Dex on its own, so the form is behind
+// disableAutoLogin.
+export async function grafanaAdminState(browser) {
+  const { username, password } = grafanaAdminCredentials();
   const context = await browser.newContext(contextOptions());
   const page = await context.newPage();
   await page.goto(url.grafana() + '/login?disableAutoLogin=true');
-  await page.locator('input[name="user"]').fill(field('GF_SECURITY_ADMIN_USER'));
-  await page.locator('input[name="password"]').fill(field('GF_SECURITY_ADMIN_PASSWORD'));
+  await page.locator('input[name="user"]').fill(username).catch(firstLine('typing the administrator'));
+  await page.locator('input[name="password"]').fill(password).catch(firstLine('typing the password'));
   await page.getByRole('button', { name: /log in/i }).click();
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 60000 });
   const state = await context.storageState();
@@ -82,18 +118,37 @@ export async function grafanaAdminState(browser) {
   return state;
 }
 
-// The administrator's current organization is also where the Grafana Operator
-// writes (it sends no organization). Every switch in the UI is put back to the
-// main organization at once.
-export async function grafanaAdminBackToMain(page) {
+// The administrator's API, with basic auth, as `g` in the tutorial. It does not
+// need the browser, so it still works after the browser has closed.
+export async function grafanaAdminAPI(base) {
+  const api = await request.newContext({
+    baseURL: base, ignoreHTTPSErrors: true, httpCredentials: { ...grafanaAdminCredentials(), send: 'always' },
+  });
+  const call = (method) => (p) => api[method](p).catch(firstLine(`${method.toUpperCase()} ${p}`));
+  return { get: call('get'), post: call('post'), dispose: () => api.dispose() };
+}
+
+// The organization menu, and ?orgId= in Grafana before 13, switch the
+// administrator's current organization, where an API call that names no
+// organization lands, such as `g` in the tutorial. Put it back to the main
+// organization.
+export async function grafanaAdminBackToMain(base) {
+  const api = await grafanaAdminAPI(base);
   let last = '';
-  for (let i = 0; i < 10; i++) {
-    // The error of a failed request lists the session cookie: keep only its first line.
-    const res = await page.request.post(url.grafana() + '/api/user/using/1')
-      .catch((e) => { last = String(e.message).split('\n')[0]; return null; });
-    if (res?.ok()) return;
-    if (res) last = `HTTP ${res.status()}`;
-    await page.waitForTimeout(5000);
+  try {
+    for (let i = 0; i < 10; i++) {
+      try {
+        const res = await api.post('/api/user/using/1');
+        const me = res.ok() ? await (await api.get('/api/user')).json() : null;
+        if (me?.orgId === 1) return;
+        last = me ? `still in organization ${me.orgId}` : `HTTP ${res.status()}`;
+      } catch (e) {
+        last = e.message;
+      }
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  } finally {
+    await api.dispose();
   }
   throw new Error(`could not switch the administrator back to the main organization: ${last}`);
 }
@@ -120,7 +175,7 @@ export async function mtoState(browser) {
   const email = page.locator('input[name="login"], input[type="email"]').first();
   await email.waitFor({ timeout: 60000 });
   await email.fill('mto@stakater.com');
-  await page.locator('input[type="password"]').first().fill(password);
+  await page.locator('input[type="password"]').first().fill(password).catch(firstLine('typing the password'));
   await page.getByRole('button', { name: /sign in|log ?in/i }).first().click();
   const grant = page.getByRole('button', { name: /grant access/i });
   await Promise.race([

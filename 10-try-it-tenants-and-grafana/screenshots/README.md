@@ -6,16 +6,20 @@ slot that names it in [post.md](../post.md). The scripts in
 [capture/](../capture/) take them, so a re-capture comes out the same.
 
 **Highlight** is what the capture marks on the screen, following the
-[screenshot guideline](../../docs/guidelines/screenshots.md#highlights).
+[screenshot guideline](../../docs/guidelines/screenshots.md#highlights). In
+03, 06 and 07 the outline is 3 px inside the element, not 4 px outside it,
+because the page clips an outline outside it.
 
-The validation cluster had three more tenants from other work. They show in
+The validation cluster had five more tenants from other work. They show in
 the Multi-Tenant Operator console and in Grafana's list of organizations; a
 reader's cluster shows only `acme` and `globex`. Its Grafana had made
-organizations before, so `globex` has ID 29 in screenshot 02, not 3.
+organizations before, so `globex` has ID 37 in both clips, not 3. It has 38
+in screenshot 02, which was taken after clip 02, once `globex` was created
+again.
 
-The run took two days on the same cluster: 03 to 06 and 09 on 2026-12-11;
-01, 02, 07, 08, 10 and both clips on 2026-12-21, when the console created and
-deleted `globex` again and Anna signed in.
+09 was taken on 2026-12-11. All the others were taken on 2026-12-21, in one
+run on the same cluster: the console created `globex`, Anna signed in, and
+the console deleted `globex`.
 
 ## Screenshots
 
@@ -44,7 +48,7 @@ and as a GIF for the posts.
 
 | File | Step | Shows | Highlight | Status |
 |---|---|---|---|---|
-| `01-create-tenant` | 6 | The console creates `globex`; Grafana's organizations, refreshed until `globex` appears | The row `globex`, in the console and in Grafana | Captured |
+| `01-create-tenant` | 6 | The console creates `globex`; Grafana's organizations, refreshed until `globex` appears | Screenshot 01's two highlights, on the way; the row `globex`, in the console and in Grafana | Captured |
 | `02-tenant-leaves` | 13 | The console deletes `globex`, and its list is reloaded until the row goes; Grafana's organizations, refreshed until `globex` is gone | The row `globex`, until it goes | Captured |
 
 Clip 01 is also used in the explainer.

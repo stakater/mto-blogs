@@ -12,8 +12,8 @@ templateOperator:
   namespace: multi-tenant-operator
 
 # A deleted tenant's organization goes after one minute, so the tutorial can
-# show it. The default is five, and a tenant that comes back in time keeps its
-# organization and everything in it.
+# show it. The default is five. A tenant that comes back in time is meant to
+# keep its organization and everything in it.
 organizations:
   deletionPolicy: Delete
   deletionGracePeriod: 1m

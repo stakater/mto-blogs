@@ -10,9 +10,8 @@ Status: DRAFT. Rewritten for the extension as it is built now: a chart of
 Template Operator templates, and Grafana Config Operator. Claims trace to the
 chart's README and to post 10's validation run on OpenShift 4.21
 (2026-12-11 to 2026-12-21), which also gave the screenshots and clips here.
-Every "[To
-confirm: ...]" is an open question from story.md and comes out before
-review.
+Every "[To confirm: ...]" is an open question from story.md and comes out
+before review.
 Title options:
   - One Grafana, an organization for every tenant
   - One tenant, from OpenShift to Grafana
@@ -20,9 +19,8 @@ Title options:
 -->
 
 A platform team runs one Grafana on OpenShift for forty application teams.
-Every team wants its own dashboards and its own view of its data. And no
-team may see another team's: not its dashboards, and not its logs or
-metrics.
+Every team wants its own dashboards and its own data, and no team may see
+another team's.
 
 Grafana has the right wall for this: the **organization**. Dashboards,
 folders, data sources and members all belong to one organization, and
@@ -31,11 +29,10 @@ idea of a team. So the platform team makes each one by hand, copies every
 data source and dashboard into it, and keeps a sign-in rule for each team's
 groups.
 
-This article shows a different approach. You define each team once, on the
-cluster, as a **tenant**, and Grafana follows. Every tenant gets its own
-organization. People land in it by their group, at every sign-in. And a data
-source or a dashboard is written once, for the whole cluster, and arrives in
-every tenant's organization already pointing at that tenant's data.
+This article shows another way. You define each team once, on the cluster,
+as a **tenant**, and Grafana follows: every tenant gets its own organization,
+people land in it by their group, and a data source or dashboard written once
+arrives in every organization, already reading that tenant's data.
 
 The tenant comes from **Multi-Tenant Operator**, a Red Hat certified operator
 from Stakater. It's a commercial product, with a free Basic edition that
@@ -48,6 +45,8 @@ Multi-Tenant Operator console, and within two minutes, Grafana has an
 organization for it:
 
 ![The Multi-Tenant Operator console creates the tenant globex; then Grafana's organizations list, refreshed until globex appears](../10-try-it-tenants-and-grafana/clips/01-create-tenant.gif)
+
+*Our test cluster had five more tenants, so the clip shows them too.*
 
 **In this article:**
 
@@ -98,12 +97,11 @@ sign-in entries: about a hundred and fifty objects. Then keep them right:
   its old data.
 - **Someone edits a data source in the UI.** Nothing notices.
 
-Platform teams usually end up in one of two places. Some put every team in
-one organization and separate them with folders. Folders hide dashboards,
-but in Grafana's open source edition they don't hide data sources, so every
-team can query every other team's data. Others run a Grafana for each team,
-and take on that many upgrades, plugin sets and sign-in setups, with no
-dashboard shared between them.
+So platform teams settle for less. Some put every team in one
+organization, with a folder each, but in Grafana's open source edition
+folders don't hide data sources: every team can query every other team's
+data. Others run a Grafana per team, with that many upgrades and sign-in
+setups, and no dashboard shared between them.
 
 ## The idea: one tenant, one organization
 
@@ -149,20 +147,19 @@ none.
 
 ## How it works
 
-The extension doesn't install or upgrade Grafana. It configures a Grafana
-that the Grafana Operator already runs, through Grafana's own API. It has two
-parts: a set of templates that describe a tenant's corner of Grafana, and
-Grafana Config Operator, from Stakater, which writes what they describe into
-Grafana.
+The extension configures a Grafana that the Grafana Operator already runs,
+through Grafana's API; it doesn't install or upgrade Grafana. It has two
+parts: templates that describe a tenant's corner of Grafana, and Grafana
+Config Operator, from Stakater, which writes what they describe into Grafana.
 
 | Component | Role |
 |---|---|
-| **Multi-Tenant Operator** | Owns the `Tenant`: its namespaces and its people. Ships the console where tenants are created, and Template Operator |
-| **Template Operator** | Renders the extension's templates for every tenant, and keeps what they render in step with the tenant |
-| **Grafana Config Operator** | Writes what the templates render into Grafana: organizations, data sources, folders, dashboards and the sign-in mapping. Puts back what someone changes by hand |
-| **Grafana Operator** | Runs Grafana, and holds the data sources and dashboards the platform team writes once |
+| **Multi-Tenant Operator** | Owns the `Tenant`. Ships the console and Template Operator |
+| **Template Operator** | Renders the extension's templates for every tenant |
+| **Grafana Config Operator** | Writes what they render into Grafana, and puts back changes made by hand |
+| **Grafana Operator** | Runs Grafana, and holds the shared data sources and dashboards |
 | **Grafana** | Enforces the organization boundary |
-| **Your identity provider** | Signs people in, and says which groups they're in |
+| **Your identity provider** | Signs people in, with their groups |
 
 ```mermaid
 sequenceDiagram
@@ -189,24 +186,20 @@ sequenceDiagram
 ### People land in their team's organization
 
 Grafana can place a person in an organization, with a role, from the groups
-in their sign-in token. The extension writes that mapping. For each tenant
-it builds the group names from a pattern you choose, such as
-`acme-owners`, `acme-editors` and `acme-viewers`, and points them at the
-tenant's organization as Admin, Editor and Viewer.
-
-The mapping is applied at every sign-in. Add someone to a team's group, and
-their role is waiting the next time they sign in. Someone in two teams gets
-both organizations, each with its own role.
+in their sign-in token. The extension writes that mapping: for each tenant,
+it builds group names from a pattern you choose, such as `acme-owners`,
+`acme-editors` and `acme-viewers`, and maps them to the tenant's
+organization as Admin, Editor and Viewer. Grafana applies the mapping at
+every sign-in, so someone added to a team's group has their role the next
+time they sign in.
 
 ### One data source, a copy for every tenant
 
 You write a data source once, as a `GrafanaDatasource` in Grafana's
-namespace, with an empty slot for the tenant header that shared storage such
-as Loki, Mimir and Tempo reads. The extension makes a copy in every tenant's
-organization, with the same name and the same UID, and the tenant in that
-slot. Loki behind a gateway that reads the tenant from the path gets the
-tenant in its path as well. Each copy returns that tenant's data, and nothing
-else.
+namespace, with an empty slot for the tenant header. The extension copies it
+into every tenant's organization, with the same name and UID, and the tenant
+in the slot; a Loki URL that names the tenant in its path gets it there too.
+Each copy returns that tenant's data.
 
 ### One dashboard, in every organization
 
@@ -236,8 +229,7 @@ only his team's apps:
 
 ## Guardrails for Grafana owners
 
-Grafana owners and security teams will ask what this setup can do. The
-answers:
+What Grafana owners and security teams will ask:
 
 - **The organization is Grafana's own wall.** Dashboards, folders, data
   sources and members are per organization in Grafana's open source edition.
@@ -252,9 +244,9 @@ answers:
 - **A person in no team gets no team's organization.** The sign-in mapping
   sends people only to the organizations of the tenants whose groups they're
   in.
-- **The extension only removes what it made.** A dashboard a team builds by
-  hand in its organization is never changed or deleted while the team's
-  tenant exists.
+- **The extension only removes what it placed.** It leaves a dashboard a
+  team builds by hand in its organization alone, and keeps a folder that
+  isn't empty.
 - **Hand edits go back.** Change a data source a tenant got from the
   extension, in Grafana or in the cluster, and it's put back within a
   minute.
@@ -272,14 +264,14 @@ shared by every team. A team that needs its own needs its own Grafana, which
 this article doesn't cover.
 
 **A deleted tenant takes its organization with it,** dashboards included,
-after a grace period: five minutes unless you set another. A tenant created
-again within the grace keeps its organization and everything in it. Export
-what you want to keep before you delete a tenant.
+after a grace period: five minutes unless you set another. A tenant that
+comes back within the grace is meant to keep it, but in our test, with a
+one-minute grace, one that came back after five seconds still got a new,
+empty one. Export what you want to keep before you delete a tenant.
 
-We ran the companion tutorial's tenant steps on OpenShift 4.21: a tenant
-created and deleted in the console, with its organization following, data
-sources and dashboards per organization, a dashboard for one team only, a
-hand edit put back, and real sign-ins through Dex.
+On OpenShift 4.21, we ran what the companion tutorial shows: tenants created
+and deleted in the console, with their organizations following, a dashboard
+for one team only, hand edits put back, and real sign-ins through Dex.
 
 ## Try it
 

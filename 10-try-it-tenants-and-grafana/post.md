@@ -7,18 +7,22 @@ Screenshots and clips: captured in the validation run by the scripts in
 capture/. The full list, with highlights, is in screenshots/README.md.
 
 STATUS: steps 5 to 13 ran on OpenShift 4.21 (hc-ocp-blogs, 2026-12-11; the
-console's create and delete, and Anna's sign-in, on 2026-12-21). Outputs are
-what we saw, with only this tutorial's two tenants kept, and organization IDs as a
-fresh Grafana gives them. Steps 1 to 4 are how that cluster was installed
-(2026-12-09), not a fresh run. Two things block a reader today, each marked "[To confirm: ...]": the
-public install path of the Grafana extension (step 4), and the Multi-Tenant
-Operator release whose Template Operator it supports (step 1).
+console's create and delete, step 7's screenshots, and Anna's sign-in ran
+again on 2026-12-21). Outputs are what we saw, with only this tutorial's two
+tenants kept, and organization IDs as a fresh Grafana gives them. Steps 1 to 4
+are how that cluster was installed (2026-12-09), not a fresh run, and Clean up
+has not run. Open items, each marked "[To confirm: ...]": the extension's
+version and public source (Before you start), the Multi-Tenant Operator
+release whose Template Operator it supports (step 1), the public install
+commands (step 4), removing Grafana Config Operator (Clean up), and a clean
+run of steps 1 to 4 and Clean up. The first three block a reader today.
 -->
 
 In [One Grafana, an organization for every tenant](../09-tenants-and-grafana/post.md),
 we showed how a team, defined once as a tenant, gets its own organization on
-a shared Grafana. This tutorial builds it, step by step, and drives it the
-way a platform team would: from the Multi-Tenant Operator console.
+a shared Grafana, and why. This tutorial is the how: it builds it, step by
+step, and drives it the way a platform team would, from the Multi-Tenant
+Operator console.
 
 By the end you'll have:
 
@@ -33,14 +37,15 @@ By the end you'll have:
   following both
 
 Allow about 90 minutes. Validated on OpenShift 4.21, with the Grafana
-Operator 5.26 and Grafana 13.2.
+Operator 5.26 and Grafana 13.2. [To confirm: steps 1 to 4 and Clean up, in a
+run on a clean cluster.]
 
 ## Before you start
 
 You need:
 
 - An OpenShift 4 cluster, and `cluster-admin` on it.
-- `oc`, `helm`, `openssl` and `htpasswd` on your machine. `htpasswd` comes
+- `oc`, `helm`, `git`, `curl`, `openssl` and `htpasswd` on your machine. `htpasswd` comes
   with macOS; on Linux it's in the `httpd-tools` or `apache2-utils` package.
 - Two private browser windows, for signing in as Anna and as Ben.
 - The example files:
@@ -49,6 +54,9 @@ You need:
   git clone https://github.com/stakater/mto-blogs.git
   cd mto-blogs/10-try-it-tenants-and-grafana/examples
   ```
+
+Run every step in the same terminal: later steps use variables that earlier
+ones set.
 
 Here's what you'll install:
 
@@ -110,8 +118,10 @@ tenant-operator-multi-tenant-operator.apps.<your cluster domain>
 ```
 
 Multi-Tenant Operator refuses a namespace that belongs to no tenant, unless
-it's privileged. Grafana, its storage and Grafana Config Operator each get a
-namespace of their own, so make those two privileged:
+it's privileged. Grafana and its storage run in the namespace
+`observability`, and Grafana Config Operator in
+`grafana-config-operator-system`. Neither belongs to a tenant, so make both
+privileged:
 
 ```bash
 oc -n multi-tenant-operator patch integrationconfig tenant-operator-config --type json -p '[
@@ -190,13 +200,17 @@ deployment.apps/tempo condition met
 ```
 
 **What just happened:** one Grafana is running, with only the organization
-every Grafana starts with. Loki, Mimir and Tempo keep each team's data apart
+every Grafana starts with. `grafana.yaml` also gives the Grafana Operator the
+header `X-Grafana-Org-Id: "1"`. Without it, the operator would write into
+whichever organization the administrator last opened in the browser, as you
+will in step 7. Loki, Mimir and Tempo keep each team's data apart
 by a tenant name sent with every request, in the header `X-Scope-OrgID`.
 In front of Loki, a small gateway takes the tenant from the path instead:
 `/api/logs/v1/acme/` reads `acme`'s logs. The collector reads the logs of
 every pod in a tenant's namespaces, and writes them under the tenant from
 the namespace's `stakater.com/tenant` label. An app can't choose its own
-tenant.
+tenant. Logs flow for any tenant; metrics and traces need a route per team
+at the end of `collector.yaml`, which has routes for `acme` and `globex`.
 
 **In production,** Grafana's administrator password stays in a secret store,
 and nobody calls the API with it by hand. The storage here keeps its data on
@@ -374,7 +388,8 @@ Go to **Tenants**, and click **Create Tenant**. The form has four parts:
    group `acme-owners`; on **Editors**, `acme-editors`; on **Viewers**,
    `acme-viewers`. Click **+** after each one. **Next**.
 3. **Namespace:** under **With Tenant Prefix**, `dev`. When the console says
-   the namespace `acme-dev` is available, click **+**. **Next**.
+   the namespace `acme-dev` is available, click **+**. Leave **On Delete
+   Purge Namespaces** unchecked. **Next**.
 4. **YAML:** the `Tenant` the console will create. Click **Create Tenant**.
 
 Then create `globex` the same way, with `globex-owners`, `globex-editors`
@@ -383,7 +398,11 @@ and `globex-viewers`:
 ![The Multi-Tenant Operator console, Create New Tenant, the part Access Control: the tab Editors and the group globex-editors, highlighted](screenshots/01-mto-console-access-control.png)
 
 Nothing in the form is about Grafana. Within two minutes, both teams have an
-organization. To see them, open Grafana as its administrator. Grafana sends
+organization:
+
+![The console creates the tenant globex; then Grafana's organizations, refreshed until globex appears. The wait is sped up 10 times.](clips/01-create-tenant.gif)
+
+To see them yourself, open Grafana as its administrator. Grafana sends
 everyone else to Dex, so the administrator's form has its own address:
 
 ```bash
@@ -392,9 +411,7 @@ echo "$GRAFANA_ADMIN_PASSWORD"
 ```
 
 Sign in as `admin`, with that password, and go to **Administration →
-General → Organizations**:
-
-![The console creates the tenant globex; then Grafana's organizations, refreshed until globex appears. The wait is sped up 10 times.](clips/01-create-tenant.gif)
+General → Organizations**, or list them from the cluster:
 
 ```bash
 oc -n observability get grafanaorganizations
@@ -406,8 +423,10 @@ acme     grafana    2       True    Reconciled   Delete   2m10s
 globex   grafana    3       True    Reconciled   Delete   55s
 ```
 
-On a Grafana that had organizations before, the IDs differ, and the list
-shows those organizations too.
+If `globex` isn't listed yet, wait a minute and run it again. Our cluster
+had five more tenants, from other work, so its console and Grafana show
+them too. Its Grafana had made organizations before, so `globex` has a
+higher ID there, not 3: 37 or 38 in our images.
 
 ![Grafana as the administrator, Administration → General → Organizations: the rows acme and globex, highlighted](screenshots/02-grafana-organizations.png)
 
@@ -597,7 +616,7 @@ g /api/datasources/uid/loki -H "X-Grafana-Org-Id: $GLOBEX_ORG" \
   | sed 's|/api/logs/v1/globex/|/api/logs/v1/acme/|' > edited.json
 g /api/datasources/uid/loki -H "X-Grafana-Org-Id: $GLOBEX_ORG" \
   -X PUT -H "Content-Type: application/json" -d @edited.json | grep -o '"url":"[^"]*"'
-sleep 60
+until g /api/datasources/uid/loki -H "X-Grafana-Org-Id: $GLOBEX_ORG" | grep -q '/v1/globex/'; do sleep 5; done
 g /api/datasources/uid/loki -H "X-Grafana-Org-Id: $GLOBEX_ORG" | grep -o '"url":"[^"]*"'
 rm edited.json
 ```
@@ -609,8 +628,9 @@ rm edited.json
 
 **What just happened:** the copy in the cluster is the source of truth.
 Grafana Config Operator compared Grafana with it, and put the data source
-back. A change to the copy in the cluster goes back too: Template Operator
-renders it again from the template.
+back, in under half a minute in our run. A change to the copy in the cluster
+goes back too, faster, in about 10 seconds: Template Operator renders it
+again from the template.
 
 **In production,** this closes the gap after the fact, not before. For the
 time the edit stood, `globex`'s organization could read `acme`'s logs. The
@@ -625,12 +645,13 @@ the tenant's name: type `globex`, and click **Delete Tenant**:
 
 ![The console's Delete Tenant dialog for globex: the name globex typed in, and the button Delete Tenant, highlighted](screenshots/10-mto-console-delete-tenant.png)
 
-Grafana follows, after a grace of one minute:
+Grafana follows, after a grace of one minute; in our run, the organization
+went about 85 seconds after the delete:
 
 ![The console deletes globex, and the tenant list no longer shows it; then Grafana's organizations, refreshed until globex is gone. The wait is sped up 10 times.](clips/02-tenant-leaves.gif)
 
 ```bash
-until ! g /api/orgs | grep -q '"name":"globex"'; do sleep 10; done
+until g /api/orgs | grep -q '"name":"Main Org."' && ! g /api/orgs | grep -q '"name":"globex"'; do sleep 10; done
 g /api/orgs | grep -o '"name":"[^"]*"'
 ```
 
@@ -644,12 +665,16 @@ its data source copies, its dashboards and its entries in the sign-in
 mapping. The namespace `globex-dev` stays, with its apps: the form left **On
 Delete Purge Namespaces** off. Clean up deletes it.
 
-The grace is there for mistakes: a tenant deleted by accident and created
-again within it keeps its organization, with everything in it.
+The grace is there for mistakes: a deleted tenant that comes back before
+its organization goes is meant to keep it, with everything in it. One minute
+is too short to count on that. Template Operator can take about as long to
+render the tenant again: in our run it took 66 seconds, so `globex`, created
+again five seconds after the delete, still got a new, empty organization.
 
-**In production,** keep the default grace of five minutes or longer, and
-export any dashboard a team built by hand before you delete its tenant:
-everything in the organization goes with it.
+**In production,** keep the default grace of five minutes or longer, which
+gives a tenant deleted by mistake more time; we tested only one minute.
+Either way, export any dashboard a team built by hand before you delete its
+tenant: everything in the organization goes with it.
 
 ## Clean up
 
@@ -662,15 +687,15 @@ after the resources it manages, so it must run until they're gone.
 oc delete -f acme-app.yaml -f globex-app.yaml --ignore-not-found
 oc delete tenants.tenantoperator.stakater.com acme --ignore-not-found
 # acme's organization goes after the grace, while the extension still runs.
-until ! g /api/orgs | grep -q '"name":"acme"'; do sleep 10; done
+until g /api/orgs | grep -q '"name":"Main Org."' && ! g /api/orgs | grep -q '"name":"acme"'; do sleep 10; done
 oc delete quotas.tenantoperator.stakater.com small
 oc delete namespace acme-dev globex-dev --ignore-not-found
 
 # What the platform team wrote once
 oc delete -f dashboard-acme-only.yaml -f shared.yaml
 
-# The extension. The chart keeps its templates when it's uninstalled, so it
-# never deletes an organization by itself: delete them after it.
+# The extension. Uninstalling the chart keeps its templates, so it can't
+# delete an organization by mistake. Delete the templates next.
 helm uninstall grafana-config-mto -n observability
 oc -n observability delete templateinstances.templates.v2.stakater.com --all
 oc -n observability delete templates.templates.v2.stakater.com --all
@@ -690,7 +715,9 @@ oc -n multi-tenant-operator delete secret dex-user-anna dex-user-ben
 ```
 
 If you keep Multi-Tenant Operator, remove the two namespaces step 1 made
-privileged from its `IntegrationConfig`. To remove the Grafana Operator and
+privileged from its `IntegrationConfig`. Step 1's other changes, Template
+Operator, the console and Dex, stay on; switch them off there if you don't
+want them. To remove the Grafana Operator and
 Multi-Tenant Operator as well, uninstall them from **Installed Operators**.
 
 ## What you built
