@@ -10,7 +10,7 @@ Status: DRAFT. Rewritten for the extension as it is built now: a chart of
 Template Operator templates, and Grafana Config Operator. Claims trace to the
 chart's README and to post 10's validation run on OpenShift 4.21
 (2026-12-11 to 2026-12-21), which also gave the screenshots and clips here.
-Anna's two screenshots (07, 08) are still to capture. Every "[To
+Every "[To
 confirm: ...]" is an open question from story.md and comes out before
 review.
 Title options:
@@ -222,14 +222,12 @@ source to the tenants you name.
 Anna, on the `acme` team, signs in to Grafana through the identity provider.
 She lands in her team's organization, and it's the only one she belongs to:
 
-> 📷 **Screenshot to capture** (`07-grafana-anna-profile.png`, from post 10's step 9): Grafana as Anna, her profile, Organizations: `acme`, role Editor.
-> **Highlight:** the row `acme`, with the role Editor.
+![Grafana as Anna, her profile: one organization, acme, with the role Editor, highlighted](../10-try-it-tenants-and-grafana/screenshots/07-grafana-anna-profile.png)
 
 Her organization holds the shared dashboards, already reading `acme`'s data.
 The logs are those of her team's apps, `checkout` and `payments`:
 
-> 📷 **Screenshot to capture** (`08-grafana-anna-logs.png`, from post 10's step 9): Grafana as Anna, the dashboard Application logs: checkout and payments.
-> **Highlight:** the apps in the legend.
+![Grafana as Anna, the dashboard Application logs: log lines of checkout and payments, with the apps in the legend highlighted](../10-try-it-tenants-and-grafana/screenshots/08-grafana-anna-logs.png)
 
 Ben, on `globex`, opens the same dashboard, with the same query, and sees
 only his team's apps:
@@ -281,7 +279,7 @@ what you want to keep before you delete a tenant.
 We ran the companion tutorial's tenant steps on OpenShift 4.21: a tenant
 created and deleted in the console, with its organization following, data
 sources and dashboards per organization, a dashboard for one team only, a
-hand edit put back, and a real sign-in through Dex.
+hand edit put back, and real sign-ins through Dex.
 
 ## Try it
 

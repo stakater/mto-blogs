@@ -7,9 +7,8 @@ Screenshots and clips: captured in the validation run by the scripts in
 capture/. The full list, with highlights, is in screenshots/README.md.
 
 STATUS: steps 5 to 13 ran on OpenShift 4.21 (hc-ocp-blogs, 2026-12-11; the
-console's create and delete again on 2026-12-21), except step 9: Anna's
-sign-in, and its screenshots 07 and 08, are still to do. Outputs are what we
-saw, with only this tutorial's two tenants kept, and organization IDs as a
+console's create and delete, and Anna's sign-in, on 2026-12-21). Outputs are
+what we saw, with only this tutorial's two tenants kept, and organization IDs as a
 fresh Grafana gives them. Steps 1 to 4 are how that cluster was installed
 (2026-12-09), not a fresh run. Two things block a reader today, each marked "[To confirm: ...]": the
 public install path of the Grafana extension (step 4), and the Multi-Tenant
@@ -526,14 +525,12 @@ Grafana sends you straight to Dex. Sign in as `anna@example.com`, with her
 password from step 3. Anna lands in `acme`. Her profile lists the
 organizations she belongs to, and there is one:
 
-> 📷 **Screenshot to capture** (`07-grafana-anna-profile.png`): Grafana as Anna, her profile, Organizations: `acme`, role Editor.
-> **Highlight:** the row `acme`, with the role Editor.
+![Grafana as Anna, her profile: one organization, acme, with the role Editor, highlighted](screenshots/07-grafana-anna-profile.png)
 
 Go to **Dashboards → Standard → Application logs**. These are her team's
 apps, and only hers:
 
-> 📷 **Screenshot to capture** (`08-grafana-anna-logs.png`): Grafana as Anna, the dashboard Application logs: checkout and payments.
-> **Highlight:** the apps in the legend.
+![Grafana as Anna, the dashboard Application logs: log lines of checkout and payments, with the apps in the legend highlighted](screenshots/08-grafana-anna-logs.png)
 
 **What just happened:** Dex told Grafana that Anna is in `acme-editors`. The
 mapping the extension wrote turned that into the organization `acme`, with

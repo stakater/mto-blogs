@@ -6,8 +6,7 @@ the story, for the three authors to agree.
 **Status:** proposal, not agreed yet. [Post 9](post.md) and
 [post 10](../10-try-it-tenants-and-grafana/post.md) are drafted from it, for
 the rebuilt extension. Steps 5 to 13 of the tutorial ran on OpenShift 4.21
-(2026-12-11 to 2026-12-21), which gave the screenshots and clips. Step 9,
-Anna's sign-in, and its two screenshots are still to do.
+(2026-12-11 to 2026-12-21), which gave the screenshots and clips.
 
 ## Decided
 

@@ -268,7 +268,7 @@ async function anna(browser) {
   const row = orgRow(page, 'acme');
   await row.waitFor({ timeout: 60000 });
   await grafanaSettle(page);
-  await highlight(row);
+  await highlight(row, { inside: true });
   await shot(page, '07-grafana-anna-profile.png');
   await context.close();
   await person(browser, 'anna', ['checkout', 'payments'], '08-grafana-anna-logs.png');

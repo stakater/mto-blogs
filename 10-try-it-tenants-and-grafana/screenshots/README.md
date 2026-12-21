@@ -14,8 +14,8 @@ reader's cluster shows only `acme` and `globex`. Its Grafana had made
 organizations before, so `globex` has ID 29 in screenshot 02, not 3.
 
 The run took two days on the same cluster: 03 to 06 and 09 on 2026-12-11;
-01, 02, 10 and both clips on 2026-12-21, when the console created and deleted
-`globex` again.
+01, 02, 07, 08, 10 and both clips on 2026-12-21, when the console created and
+deleted `globex` again and Anna signed in.
 
 ## Screenshots
 
@@ -27,8 +27,8 @@ The run took two days on the same cluster: 03 to 06 and 09 on 2026-12-11;
 | `04-grafana-globex-loki.png` | 7 | The data source Loki in `globex`, at its URL | The URL, ending `/api/logs/v1/globex/` | Captured |
 | `05-grafana-globex-mimir-header.png` | 7 | The data source Mimir in `globex`, at its HTTP headers | The header `X-Scope-OrgID`, value configured | Captured |
 | `06-grafana-globex-standard.png` | 7 | Dashboards in `globex`, the folder Standard open: App metrics, Application logs, Traces | The folder Standard | Captured |
-| `07-grafana-anna-profile.png` | 9 | Grafana as Anna, her profile, Organizations: `acme`, Editor | The row `acme` | To capture |
-| `08-grafana-anna-logs.png` | 9 | Grafana as Anna, Application logs: checkout and payments | The apps in the legend | To capture |
+| `07-grafana-anna-profile.png` | 9 | Grafana as Anna, her profile, Organizations: `acme`, Editor | The row `acme` | Captured |
+| `08-grafana-anna-logs.png` | 9 | Grafana as Anna, Application logs: checkout and payments | The apps in the legend | Captured |
 | `09-grafana-ben-logs.png` | 10 | Grafana as Ben, Application logs: shipping and tracking | The apps in the legend | Captured |
 | `10-mto-console-delete-tenant.png` | 13 | Multi-Tenant Operator console, deleting `globex`: the name typed to confirm | The name `globex`, and the button Delete Tenant | Captured |
 
