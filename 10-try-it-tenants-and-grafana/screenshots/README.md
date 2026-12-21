@@ -12,14 +12,12 @@ because the page clips an outline outside it.
 
 The validation cluster had five more tenants from other work. They show in
 the Multi-Tenant Operator console and in Grafana's list of organizations; a
-reader's cluster shows only `acme` and `globex`. Its Grafana had made
-organizations before, so `globex` has ID 37 in both clips, not 3. It has 38
-in screenshot 02, which was taken after clip 02, once `globex` was created
-again.
+reader's cluster shows only `acme` and `globex`. Their organizations came
+first, so `acme` has ID 7 and `globex` 8, not 2 and 3.
 
-All of them were taken on 2026-12-21, on the same cluster. Most come from one
-run: the console created `globex`, Anna signed in, and the console deleted
-`globex`. 09 was taken after that run, when Ben signed in.
+All of them come from one run of the whole tutorial on 2026-12-21, on a
+cluster cleaned for it: the console created `acme` and `globex`, Anna and
+Ben signed in, and the console deleted `globex`.
 
 ## Screenshots
 

@@ -5,8 +5,9 @@ the story, for the three authors to agree.
 
 **Status:** proposal, not agreed yet. [Post 9](post.md) and
 [post 10](../10-try-it-tenants-and-grafana/post.md) are drafted from it, for
-the rebuilt extension. Steps 5 to 13 of the tutorial ran on OpenShift 4.21
-(2026-12-11 to 2026-12-21), which gave the screenshots and clips.
+the rebuilt extension. The whole tutorial ran on OpenShift 4.21 on
+2026-12-21, which gave the screenshots and clips; steps 5 to 13 also ran on
+2026-12-11.
 
 ## Decided
 
@@ -48,7 +49,7 @@ Every claim traces to one of these. Nothing comes from memory.
 |---|---|
 | `mto-extension-grafana`: the chart `charts/grafana-config-mto-bootstrap`, its README and values | What the extension renders per tenant, and its defaults |
 | `grafana-config-operator` | How Grafana is written to, and what is put back |
-| The validation run on OpenShift 4.21 (2026-12-11 to 2026-12-21, post 10 steps 5 to 13) | Every expected output, screenshot and clip |
+| The validation run on OpenShift 4.21 (2026-12-21, all of post 10; steps 5 to 13 also on 2026-12-11) | Every expected output, screenshot and clip |
 | Multi-Tenant Operator docs, "Grafana stack" section | The published behavior, the by-hand count, the YAML |
 | `mto-sales` deck `/grafana-oss` and its speaker notes | The story, the limits to say plainly, what is designed and not built |
 

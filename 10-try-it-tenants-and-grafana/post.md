@@ -6,17 +6,18 @@ Companion to post 9, "One Grafana, an organization for every tenant", which expl
 Screenshots and clips: captured in the validation run by the scripts in
 capture/. The full list, with highlights, is in screenshots/README.md.
 
-STATUS: steps 5 to 13 ran on OpenShift 4.21 (hc-ocp-blogs, 2026-12-11, with
-Multi-Tenant Operator 1.10.2). The console's create and delete, step 7's
-screenshots, and Anna's and Ben's sign-ins ran again on 2026-12-21, after an
-upgrade to 1.11.1. Outputs are what we saw, with only this tutorial's two
-tenants kept, and organization IDs as a fresh Grafana gives them. Steps 1 to
-4 are how that cluster was installed (2026-12-09), not a fresh run, and Clean
-up has not run. Open items, each marked "[To confirm: ...]": the extension's
-version and public source (Before you start), the Multi-Tenant Operator
-release whose Template Operator it supports (step 1), the public install
-commands (step 4), removing Grafana Config Operator (Clean up), and a clean
-run of steps 1 to 4 and Clean up. The first three block a reader today.
+STATUS: the whole tutorial, from Before you start to Clean up, ran on
+OpenShift 4.21 on 2026-12-21 (hc-ocp-blogs, Multi-Tenant Operator 1.11.1),
+on a cluster cleaned of an earlier Grafana install. Steps 5 to 13 also ran
+on 2026-12-11, with 1.10.2. Multi-Tenant Operator was installed already, and
+five tenants from other work stayed, with the Quota small, so Clean up kept
+that Quota. Outputs are what we saw, with only this tutorial's two tenants
+kept, and organization IDs as a fresh Grafana gives them. Open items, each
+marked "[To confirm: ...]": the extension's version and public source
+(Before you start), the Multi-Tenant Operator release whose Template
+Operator it supports (step 1), the public install commands (step 4), and
+removing Grafana Config Operator (Clean up). The first three block a reader
+today.
 -->
 
 In [One Grafana, an organization for every tenant](../09-tenants-and-grafana/post.md),
@@ -38,8 +39,7 @@ By the end you'll have:
   following both
 
 Allow about 90 minutes. Validated on OpenShift 4.21, with the Grafana
-Operator 5.26 and Grafana 13.2. [To confirm: steps 1 to 4 and Clean up, in a
-run on a clean cluster.]
+Operator 5.26 and Grafana 13.2.
 
 ## Before you start
 
@@ -117,6 +117,7 @@ echo "$DEX_HOST"
 ```
 
 ```
+integrationconfig.tenantoperator.stakater.com/tenant-operator-config patched
 tenant-operator-multi-tenant-operator.apps.<your cluster domain>
 ```
 
@@ -304,16 +305,21 @@ organization:
 ```
 
 It also sets the grace before a deleted tenant's organization goes to one
-minute, so step 13 can show it. The chart's default is five.
+minute, so step 13 can show it. The chart's default is five. Template
+Operator renders the chart's templates in under a minute, so the last lines
+wait for that:
 
 ```bash
 sed "s|<dex host>|$DEX_HOST|" values.yaml > my-values.yaml
 helm upgrade --install grafana-config-mto <the extension's chart> \
   --namespace observability -f my-values.yaml
+until oc -n observability get grafanassosettings generic-oauth >/dev/null 2>&1; do sleep 10; done
+oc -n observability wait grafanassosettings generic-oauth --for=condition=Ready --timeout=300s
 oc -n observability get grafanassosettings
 ```
 
 ```
+grafanassosettings.grafana.stakater.com/generic-oauth condition met
 NAME            INSTANCE   PROVIDER        ENTRIES   READY   REASON       AGE
 generic-oauth   grafana    generic_oauth             True    Reconciled   30s
 ```
@@ -431,8 +437,8 @@ globex   grafana    3       True    Reconciled   Delete   55s
 
 If `globex` isn't listed yet, wait a minute and run it again. Our cluster
 had five more tenants, from other work, so its console and Grafana show
-them too. Its Grafana had made organizations before, so `globex` has a
-higher ID there, not 3: 37 or 38 in our images.
+them too. Their organizations came first, so in our images `acme` has ID
+7 and `globex` 8, not 2 and 3.
 
 ![Grafana as the administrator, Administration → General → Organizations: the rows acme and globex, highlighted](screenshots/02-grafana-organizations.png)
 
@@ -651,8 +657,8 @@ the tenant's name: type `globex`, and click **Delete Tenant**:
 
 ![The console's Delete Tenant dialog for globex: the name globex typed in, and the button Delete Tenant, highlighted](screenshots/10-mto-console-delete-tenant.png)
 
-Grafana follows, after a grace of one minute; in our run, the organization
-went about 85 seconds after the delete:
+Grafana follows, after a grace of one minute; in our runs, the organization
+went 85 to 100 seconds after the delete:
 
 ![The console deletes globex, and the tenant list no longer shows it; then Grafana's organizations, refreshed until globex is gone. The wait is sped up 10 times.](clips/02-tenant-leaves.gif)
 
@@ -701,10 +707,11 @@ oc delete namespace acme-dev globex-dev --ignore-not-found
 oc delete -f dashboard-acme-only.yaml -f shared.yaml
 
 # The extension. Uninstalling the chart keeps its templates, so it can't
-# delete an organization by mistake. Delete the templates next.
-helm uninstall grafana-config-mto -n observability
+# delete an organization by mistake: delete them first. Template Operator
+# removes what they made with the chart's permissions, so uninstall last.
 oc -n observability delete templateinstances.templates.v2.stakater.com --all
 oc -n observability delete templates.templates.v2.stakater.com --all
+helm uninstall grafana-config-mto -n observability
 rm my-values.yaml
 
 # Grafana, its storage and the collector
