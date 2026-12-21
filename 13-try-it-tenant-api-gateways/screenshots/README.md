@@ -4,20 +4,23 @@ Captured in the validation run on OpenShift 4.21, at 1440×900 and 2×, while
 running the tutorial's steps. Each file fills the slot that names it in
 [post.md](../post.md).
 
-**Re-capture all four on the clean-cluster run.** The first run was on a
-shared demo cluster with other tenants: 01 shows them behind the drawer, and
-02 and 04 hide them with a "team" filter. On the clean run, only `team-a`
-and `team-b` exist, so drop the filter.
+**Captured in the clean run on 2026-12-21**, after the tutorial's parts were
+removed from the cluster. The cluster is shared with other demos, so other
+tenants stay behind the drawer in 01, and 02 and 04 hide them with a "team"
+filter. One box per group of highlighted elements. The cost views in 03 and 04 also hold
+the first run's hours, because that run used the same tenant names; the
+rows highlighted in 03 are from the clean run. On a new cluster, a reader
+sees only the hours since step 4.
 
 **Highlight** is what the capture marks on the screen, following the
 [screenshot guideline](../../docs/guidelines/screenshots.md#highlights).
 
 | File | Step | Shows | Highlight | Status |
 |---|---|---|---|---|
-| `01-mto-console-create-tenant.png` | 3 | Multi-Tenant Operator Console, the Create New Tenant drawer on the YAML step, for `team-a` | The namespace `dev`, and the two mesh labels | Re-capture |
-| `02-mto-console-tenants.png` | 3 | Multi-Tenant Operator Console, Tenants page filtered to "team": `team-a` and `team-b` | The rows `team-a` and `team-b` | Re-capture |
-| `03-mto-console-cost-gateway-pods.png` | 11 | Multi-Tenant Operator Console, Cost Analysis, Explore, filtered to tenant `team-a`, with the Controller column: the hourly rows of `mto-api-gateway-istio`, `mto-api-gateway-waypoint` and `orders` | The latest hour's two `mto-api-gateway-istio` rows | Re-capture |
-| `04-mto-console-cost-per-tenant.png` | 11 | Multi-Tenant Operator Console, Cost Analysis, Overview by tenant, filtered to "team" | The rows `team-a` and `team-b` | Re-capture |
+| `01-mto-console-create-tenant.png` | 3 | Multi-Tenant Operator Console, the Create New Tenant drawer on the YAML step, for `team-a` | The namespace `dev`, and the two mesh labels | Captured |
+| `02-mto-console-tenants.png` | 3 | Multi-Tenant Operator Console, Tenants page filtered to "team": `team-a` and `team-b` | The rows `team-a` and `team-b` | Captured |
+| `03-mto-console-cost-gateway-pods.png` | 11 | Multi-Tenant Operator Console, Cost Analysis, Explore, filtered to tenant `team-a`, with the Controller column: the hourly rows of `mto-api-gateway-istio`, `mto-api-gateway-waypoint` and `orders` | The latest hour's two `mto-api-gateway-istio` rows | Captured |
+| `04-mto-console-cost-per-tenant.png` | 11 | Multi-Tenant Operator Console, Cost Analysis, Overview by tenant, filtered to "team" | The rows `team-a` and `team-b` | Captured |
 
 02 and 04 are also used in the explainer,
 [post 12](../../12-tenant-api-gateways/post.md), and copied into

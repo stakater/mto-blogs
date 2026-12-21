@@ -2,15 +2,21 @@
 
 <!--
 Outlet: Red Hat Developer (tutorial), then the Stakater blog, canonical link back.
-Companion to post 12. Validation run: OpenShift 4.21, Service Mesh 3.4.5,
-Red Hat build of Keycloak 26.6, cert-manager Operator 1.21, Multi-Tenant
-Operator 1.10.2, then 1.11.1. Every step ran as written, and its output is
-real. Before review:
-run again on a clean cluster, with the Template Operator that Multi-Tenant
-Operator ships (the run used a custom build), and re-capture the four
-screenshots there (the run cluster had more tenants). The run cluster's
-router didn't pass two-level host names, so the calls used the port-forward
-from Troubleshooting. The chart reference waits for the release.
+Companion to post 12. Clean run on 2026-12-21: OpenShift 4.21, Service Mesh
+3.4.6, Red Hat build of Keycloak 26.6, cert-manager Operator 1.21,
+Multi-Tenant Operator 1.11.1. The tutorial's parts were removed first, and
+every step ran again in order. All output and screenshots are from that run
+(the cost views also hold the first run's hours: same tenant names).
+The run cluster is shared with other demos, so the run differed in four
+ways: the extension was limited to team-a and team-b and the existing quota
+small was kept (the step 2 note); Multi-Tenant Operator was already
+installed (the step 1 note); an allow-all NetworkPolicy in team-a-dev and
+team-b-dev undid another demo's baseline policy, to copy a clean cluster;
+and the cluster's Docker Hub login was refused, so the rate limit image came
+from a mirror (Troubleshooting). The cluster's router doesn't pass two-level
+host names, so the calls used the port-forward from Troubleshooting.
+Template Operator was a custom build, not the one Multi-Tenant Operator
+ships. The chart reference waits for the release.
 -->
 
 Your teams want to publish APIs. Your security owners want each one behind
@@ -121,6 +127,10 @@ oc apply -f 01-operators/            # the four Subscriptions
 until oc -n multi-tenant-operator get integrationconfig tenant-operator-config >/dev/null 2>&1; do sleep 10; done
 ```
 
+If Multi-Tenant Operator already runs on your cluster, apply only the other
+three files in `01-operators/`. A second OperatorGroup in its namespace
+stops its operators.
+
 If the Service Mesh operator doesn't start, run `oc get installplan -n
 openshift-operators`. When another operator there uses manual approval,
 this one needs your approval too.
@@ -216,6 +226,11 @@ keycloakrealmimport.k8s.keycloak.org/apis condition met
 
 Then the extension. Its values set what every tenant gets: host names, the
 token issuer, rate limit tiers and the access log:
+
+If other tenants already run on your cluster, keep the extension to the
+two tutorial tenants: add `--set tenants.mode=list --set
+'tenants.list={team-a,team-b}'` to the `helm` command. If a quota named
+`small` already exists, skip `02-quota.yaml`.
 
 ```bash
 helm upgrade --install mto-api-gateway [chart reference after the release] \
@@ -333,7 +348,7 @@ anna apply -f 04-gateway.yaml
 oc get configmap mto-api-gateway-status.api-gateway -n team-a-dev -o jsonpath='{.data}' | jq .
 ```
 
-Within a minute:
+After a minute or two:
 
 ```json
 {
@@ -378,7 +393,7 @@ spec:
 anna apply -f 05-orders-backend.yaml -f 05-orders-api.yaml
 ```
 
-Within a minute, the API's status shows its URL and its checks:
+After a minute or two, the API's status shows its URL and its checks:
 
 ```bash
 oc get configmap api.orders -n team-a-dev -o jsonpath='{.data}' | jq .
@@ -556,8 +571,8 @@ anna logs -n team-a-dev -l gateway.networking.k8s.io/gateway-name=mto-api-gatewa
 ```
 correlationId: on, header x-correlation-id
 accessLog: envoy (platform default)
-"40a5067d-cefe-44d9-af7b-d9ef6f0310a9"
-[2026-12-21T09:34:52.830Z] "GET /orders/v2/headers HTTP/2" 200 - via_upstream - "-" 0 1297 18 8 ... "40a5067d-cefe-44d9-af7b-d9ef6f0310a9" "orders.team-a.apis.<apps domain>" ...
+"13cc1cd6-67f1-4bf3-a298-45300d06e770"
+[2026-12-21T10:38:46.523Z] "GET /orders/v2/headers HTTP/2" 200 - via_upstream - "-" 0 648 14 1 ... "13cc1cd6-67f1-4bf3-a298-45300d06e770" "orders.team-a.apis.<apps domain>" ...
 ```
 
 The access log line carries the same correlation ID as the call the
@@ -601,7 +616,7 @@ ben apply -f 10-team-b-own-route.yaml
 ```
 ok *.team-b.apis.<apps domain>
 refused: host "orders.team-a.apis.<apps domain>" is not one of tenant team-b's host names (*.team-b.apis.<apps domain>)
-The httproutes "orders-copy" is invalid: : ValidatingAdmissionPolicy 'mto-api-gateway-tenant-kinds' with binding 'mto-api-gateway-tenant-kinds' denied request: in a tenant namespace, only the API gateway extension makes a HTTPRoute: ben may not create one or change its spec, labels or annotations
+The httproutes "orders-copy" is invalid: : ValidatingAdmissionPolicy 'mto-api-gateway-tenant-kinds' with binding 'mto-api-gateway-tenant-kinds' denied request: in a tenant namespace, only the API gateway extension makes a HTTPRoute: ben may not create one or change its spec, labels or annotations (ADR-0008)
 ```
 
 **What just happened:** `team-b` got its own gateway and host names, and
@@ -651,7 +666,10 @@ gateway scale, and its own cost grow.
 Remove the requests first, so the extension removes the gateways. The chart
 keeps the token floor and the default deny when you uninstall it, so delete
 those by hand. Multi-Tenant Operator keeps a deleted tenant's namespaces, so
-delete them too:
+delete them too. Keep this order: `02-redis.yaml` also holds the
+extension's namespace. If Multi-Tenant Operator or the quota `small` was on
+the cluster before this tutorial, leave `multi-tenant-operator.yaml` and
+`02-quota.yaml` out.
 
 ```bash
 anna delete templateinstances.templates.v2.stakater.com --all -n team-a-dev
