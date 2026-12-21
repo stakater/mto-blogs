@@ -1,0 +1,39 @@
+# Learning only: a private certificate authority (CA) that cert-manager makes
+# and keeps on the cluster. The ClusterIssuer tutorial-ca signs the gateways'
+# certificates and Keycloak's. Your curl trusts it with the file ca.crt.
+
+# 1. An issuer that signs only the CA's own certificate.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: tutorial-selfsigned
+spec:
+  selfSigned: {}
+---
+# 2. The CA. Its key stays in the Secret tutorial-ca, in cert-manager's own
+# namespace, where a ClusterIssuer reads it.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: tutorial-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: tutorial-ca
+  secretName: tutorial-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: tutorial-selfsigned
+---
+# 3. The issuer that the extension's values and 02-keycloak.yaml name.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: tutorial-ca
+spec:
+  ca:
+    secretName: tutorial-ca

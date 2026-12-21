@@ -1,0 +1,200 @@
+# The token issuer: a Red Hat build of Keycloak instance and the realm apis,
+# with two callers. No secret is in this file. It reads two Secrets that you
+# make in step 2:
+#   keycloak-db   username and password of Keycloak's database
+#   api-callers   shop and bare: the client secrets of the two callers
+#
+# Learning only: the database is a single PostgreSQL with no persistence, and
+# the realm lets a token live 30 minutes.
+
+# Keycloak's TLS certificate, from the tutorial CA (02-ca-issuer.yaml). The
+# router passes TLS through to Keycloak, so curl checks it with ca.crt.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: keycloak-tls
+  namespace: keycloak
+spec:
+  secretName: keycloak-tls
+  dnsNames: ["keycloak.[apps domain]"]
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: tutorial-ca
+---
+# Keycloak's database. The realm import runs in its own pod, so Keycloak
+# needs a database that both pods reach.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak-db
+  namespace: keycloak
+  labels: { app: keycloak-db }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: keycloak-db }
+  template:
+    metadata:
+      labels: { app: keycloak-db }
+    spec:
+      containers:
+        - name: postgresql
+          image: registry.redhat.io/rhel9/postgresql-16:latest
+          env:
+            - { name: POSTGRESQL_DATABASE, value: keycloak }
+            - name: POSTGRESQL_USER
+              valueFrom: { secretKeyRef: { name: keycloak-db, key: username } }
+            - name: POSTGRESQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: keycloak-db, key: password } }
+          ports:
+            - { name: postgresql, containerPort: 5432 }
+          readinessProbe:
+            exec: { command: ["/usr/libexec/check-container"] }
+            initialDelaySeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/pgsql/data }
+      volumes:
+        - { name: data, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-db
+  namespace: keycloak
+spec:
+  selector: { app: keycloak-db }
+  ports:
+    - { name: postgresql, port: 5432, targetPort: postgresql }
+---
+# Keycloak, at https://keycloak.[apps domain]. The operator makes the Service
+# keycloak-service and a passthrough Route. HTTP is on too, inside the
+# cluster only: the mesh reads the realm's keys there (02-values.yaml).
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  instances: 1
+  db:
+    vendor: postgres
+    host: keycloak-db
+    database: keycloak
+    usernameSecret: { name: keycloak-db, key: username }
+    passwordSecret: { name: keycloak-db, key: password }
+  hostname:
+    hostname: "https://keycloak.[apps domain]"
+  http:
+    tlsSecret: keycloak-tls
+    httpEnabled: true
+  ingress:
+    className: openshift-default
+---
+# The realm apis. Its tokens carry what the gateway checks:
+#   iss           https://keycloak.[apps domain]/realms/apis
+#   aud           apis (the audience mapper)
+#   azp           the client ID, shop or bare (Keycloak sets it)
+#   allowed_apis  the caller's API roles, as a list (the realm role mapper)
+# shop has the role api.team-a.orders.silver: it may call the API orders of
+# tenant team-a, at tier silver. bare has no role, so it may call no API.
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakRealmImport
+metadata:
+  name: apis
+  namespace: keycloak
+spec:
+  keycloakCRName: keycloak
+  placeholders:
+    SHOP_SECRET:
+      secret: { name: api-callers, key: shop }
+    BARE_SECRET:
+      secret: { name: api-callers, key: bare }
+  realm:
+    realm: apis
+    enabled: true
+    accessTokenLifespan: 1800
+    roles:
+      realm:
+        - name: api.team-a.orders.silver
+    clients:
+      - clientId: shop
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        clientAuthenticatorType: client-secret
+        secret: "${SHOP_SECRET}"
+        serviceAccountsEnabled: true
+        standardFlowEnabled: false
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        # Only the roles in scopeMappings reach the token, so allowed_apis
+        # lists API roles and nothing else.
+        fullScopeAllowed: false
+        protocolMappers:
+          - name: aud-apis
+            protocol: openid-connect
+            protocolMapper: oidc-audience-mapper
+            config:
+              included.custom.audience: apis
+              access.token.claim: "true"
+              id.token.claim: "false"
+              introspection.token.claim: "true"
+          - name: allowed-apis
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-realm-role-mapper
+            config:
+              claim.name: allowed_apis
+              multivalued: "true"
+              jsonType.label: String
+              access.token.claim: "true"
+              id.token.claim: "false"
+              userinfo.token.claim: "false"
+              introspection.token.claim: "true"
+      - clientId: bare
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        clientAuthenticatorType: client-secret
+        secret: "${BARE_SECRET}"
+        serviceAccountsEnabled: true
+        standardFlowEnabled: false
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        fullScopeAllowed: false
+        protocolMappers:
+          - name: aud-apis
+            protocol: openid-connect
+            protocolMapper: oidc-audience-mapper
+            config:
+              included.custom.audience: apis
+              access.token.claim: "true"
+              id.token.claim: "false"
+              introspection.token.claim: "true"
+          - name: allowed-apis
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-realm-role-mapper
+            config:
+              claim.name: allowed_apis
+              multivalued: "true"
+              jsonType.label: String
+              access.token.claim: "true"
+              id.token.claim: "false"
+              userinfo.token.claim: "false"
+              introspection.token.claim: "true"
+    scopeMappings:
+      - client: shop
+        roles: [api.team-a.orders.silver]
+    # A client's service account is the user its tokens speak for. Keycloak
+    # makes bare's on import; shop's is here, to give it the role.
+    users:
+      - username: service-account-shop
+        enabled: true
+        serviceAccountClientId: shop
+        realmRoles: [api.team-a.orders.silver]

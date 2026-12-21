@@ -1,0 +1,21 @@
+# What team-b must not do: write its own route, past the api template, that
+# attaches to team-a's gateway and takes team-a's host and path. In a tenant
+# namespace, only the extension makes a Gateway API route, so the admission
+# policy mto-api-gateway-tenant-kinds refuses this one, for a cluster admin
+# too.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: orders-copy
+  namespace: team-b-dev
+spec:
+  parentRefs:
+    - name: mto-api-gateway
+      namespace: team-a-dev
+  hostnames: ["orders.team-a.apis.[apps domain]"]
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /orders/v2 }
+      backendRefs:
+        - name: orders-copy
+          port: 80

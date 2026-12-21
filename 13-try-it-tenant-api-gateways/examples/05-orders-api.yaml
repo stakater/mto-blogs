@@ -1,0 +1,16 @@
+# team-a publishes its backend as the API orders. The request names the
+# host, the path and the backend Service, and nothing about security. The
+# token check, the rule for this API, the rate limit and the backend lock
+# come from the platform. Fill in [apps domain] first (README.md).
+apiVersion: templates.v2.stakater.com/v2alpha1
+kind: TemplateInstance
+metadata:
+  name: orders                    # the API name
+  namespace: team-a-dev
+spec:
+  templateRef: { name: api, namespace: mto-api-gateways }
+  parameters:
+    - { name: host,    value: "orders.team-a.apis.[apps domain]" }
+    - { name: path,    value: /orders/v2 }
+    - { name: service, value: orders }
+    - { name: port,    value: "80" }
