@@ -7,15 +7,16 @@ Screenshots and clips: captured in the validation run by the scripts in
 capture/. The full list, with highlights, is in screenshots/README.md.
 
 STATUS: steps 5 to 13 ran on OpenShift 4.21 (hc-ocp-blogs, 2026-12-11; the
-console's create and delete, step 7's screenshots, and Anna's sign-in ran
-again on 2026-12-21). Outputs are what we saw, with only this tutorial's two
-tenants kept, and organization IDs as a fresh Grafana gives them. Steps 1 to 4
-are how that cluster was installed (2026-12-09), not a fresh run, and Clean up
-has not run. Open items, each marked "[To confirm: ...]": the extension's
-version and public source (Before you start), the Multi-Tenant Operator
-release whose Template Operator it supports (step 1), the public install
-commands (step 4), removing Grafana Config Operator (Clean up), and a clean
-run of steps 1 to 4 and Clean up. The first three block a reader today.
+console's create and delete, step 7's screenshots, and Anna's and Ben's
+sign-ins ran again on 2026-12-21). Outputs are what we saw, with only this
+tutorial's two tenants kept, and organization IDs as a fresh Grafana gives
+them. Steps 1 to 4 are how that cluster was installed (2026-12-09), not a
+fresh run, and Clean up has not run. Open items, each marked "[To confirm:
+...]": the extension's version and public source (Before you start), the
+Multi-Tenant Operator release whose Template Operator it supports (step 1),
+the public install commands (step 4), removing Grafana Config Operator (Clean
+up), and a clean run of steps 1 to 4 and Clean up. The first three block a
+reader today.
 -->
 
 In [One Grafana, an organization for every tenant](../09-tenants-and-grafana/post.md),

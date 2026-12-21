@@ -17,9 +17,9 @@ organizations before, so `globex` has ID 37 in both clips, not 3. It has 38
 in screenshot 02, which was taken after clip 02, once `globex` was created
 again.
 
-09 was taken on 2026-12-11. All the others were taken on 2026-12-21, in one
-run on the same cluster: the console created `globex`, Anna signed in, and
-the console deleted `globex`.
+All of them were taken on 2026-12-21, on the same cluster. Most come from one
+run: the console created `globex`, Anna signed in, and the console deleted
+`globex`. 09 was taken after that run, when Ben signed in.
 
 ## Screenshots
 
