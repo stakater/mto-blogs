@@ -1,24 +1,52 @@
-# Screenshots
+# Screenshots and clips
 
-Captured during the validation run on [OpenShift version], at 1440×900 and
-2×, so each one matches exactly what the tutorial's steps do. Each file
-fills the slot that names it in [post.md](../post.md).
+Captured during the validation run on OpenShift 4.21, at 1440×900 and 2×,
+so each one matches exactly what the tutorial's steps do. Each file fills the
+slot that names it in [post.md](../post.md). The scripts in
+[capture/](../capture/) take them, so a re-capture comes out the same.
 
 **Highlight** is what the capture marks on the screen, following the
-[screenshot guideline](../../docs/guidelines/screenshots.md#highlights).
+[screenshot guideline](../../docs/guidelines/screenshots.md#highlights). In
+03, 06 and 07 the outline is 3 px inside the element, not 4 px outside it,
+because the page clips an outline outside it.
+
+The validation cluster had five more tenants from other work. They show in
+the Multi-Tenant Operator console and in Grafana's list of organizations; a
+reader's cluster shows only `acme` and `globex`. Their organizations came
+first, so `acme` has ID 7 and `globex` 8, not 2 and 3.
+
+All of them come from one run of the whole tutorial on 2026-12-21, on a
+cluster cleaned for it: the console created `acme` and `globex`, Anna and
+Ben signed in, and the console deleted `globex`.
+
+## Screenshots
 
 | File | Step | Shows | Highlight | Status |
 |---|---|---|---|---|
-| `01-grafana-organizations.png` | 6 | Grafana as the administrator, Administration → General → Organizations: `Main Org.`, `acme` and `globex` | The rows `acme` and `globex` | To capture |
-| `02-grafana-acme-datasource.png` | 7 | Grafana as the administrator, in organization `acme`, Connections → Data sources → Metrics, at the custom HTTP headers | The header `X-Scope-OrgID` | To capture |
-| `03-grafana-login.png` | 9 | The Grafana sign-in page | The button that signs in through Dex | To capture |
-| `04-grafana-anna-organization.png` | 9 | Grafana as Anna, the organization switcher, with `acme` as its only entry | The organization `acme`, with the role Editor | To capture |
-| `05-grafana-anna-dashboard.png` | 9 | Grafana as Anna, the dashboards list of organization `acme`, with the shared dashboard | The dashboard, and the organization name `acme` | To capture |
-| `06-mto-console-tenants.png` | 12 | Multi-Tenant Operator console, Tenants page: `acme` only | The row `acme` | To capture |
+| `01-mto-console-access-control.png` | 6 | Multi-Tenant Operator console, Create Tenant, the Access Control part, the tab Editors, for `globex` | The tab Editors, and the group `globex-editors` | Captured |
+| `02-grafana-organizations.png` | 6 | Grafana as the administrator, Administration → General → Organizations | The rows `acme` and `globex` | Captured |
+| `03-grafana-globex-datasources.png` | 7 | Grafana as the administrator, in organization `globex`, Connections → Data sources: Loki, Mimir, Tempo | The three data sources | Captured |
+| `04-grafana-globex-loki.png` | 7 | The data source Loki in `globex`, at its URL | The URL, ending `/api/logs/v1/globex/` | Captured |
+| `05-grafana-globex-mimir-header.png` | 7 | The data source Mimir in `globex`, at its HTTP headers | The header `X-Scope-OrgID`, value configured | Captured |
+| `06-grafana-globex-standard.png` | 7 | Dashboards in `globex`, the folder Standard open: App metrics, Application logs, Traces | The folder Standard | Captured |
+| `07-grafana-anna-profile.png` | 9 | Grafana as Anna, her profile, Organizations: `acme`, Editor | The row `acme` | Captured |
+| `08-grafana-anna-logs.png` | 9 | Grafana as Anna, Application logs: checkout and payments | The apps in the legend | Captured |
+| `09-grafana-ben-logs.png` | 10 | Grafana as Ben, Application logs: shipping and tracking | The apps in the legend | Captured |
+| `10-mto-console-delete-tenant.png` | 13 | Multi-Tenant Operator console, deleting `globex`: the name typed to confirm | The name `globex`, and the button Delete Tenant | Captured |
 
-06 is required: it is the only screenshot of Multi-Tenant Operator's own
-console. 04 and 05 are also used in the explainer,
+01 and 10 are required: they are the screenshots of Multi-Tenant Operator's
+own console. 07, 08 and 09 are also used in the explainer,
 [post 9](../../09-tenants-and-grafana/post.md).
 
-02 must not show the header's value field if Grafana displays it. The
-tenant's name is not a secret, but check nothing else on the page is.
+## Clips
+
+Each clip is recorded by a scripted browser at 1440×900, in one take. The
+wait for Grafana is sped up 10 times and labeled so. Each is kept as an MP4,
+and as a GIF for the posts.
+
+| File | Step | Shows | Highlight | Status |
+|---|---|---|---|---|
+| `01-create-tenant` | 6 | The console creates `globex`; Grafana's organizations, refreshed until `globex` appears | Screenshot 01's two highlights, on the way; the row `globex`, in the console and in Grafana | Captured |
+| `02-tenant-leaves` | 13 | The console deletes `globex`, and its list is reloaded until the row goes; Grafana's organizations, refreshed until `globex` is gone | The row `globex`, until it goes | Captured |
+
+Clip 01 is also used in the explainer.

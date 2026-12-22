@@ -1,0 +1,326 @@
+# The collector (Grafana Alloy) for every team, in the namespace observability.
+# The team always comes from the namespace label stakater.com/tenant, which
+# Multi-Tenant Operator sets, never from the app, so an app can't write into
+# another team's data.
+#
+#   Logs:    the logs of every pod in a namespace with that label, read through
+#            the Kubernetes API, to Loki with the label's value as the tenant.
+#            A new team's logs flow at once.
+#   Metrics: pods with the annotation prometheus.io/scrape: "true" in those
+#            namespaces, every 15 s, to Mimir with the team as the tenant.
+#   Traces:  OTLP on collector.observability.svc:4317 (gRPC) and :4318 (HTTP),
+#            to Tempo with the sending pod's team as the tenant.
+#   Metrics and traces need one route per team (TEAM ROUTES at the end of the
+#   configuration); a team without one sends logs only.
+#
+# For learning only. In production, run the collector your platform supports,
+# with the same rule: the team comes from the namespace, not from the app.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: log-collector
+  namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: telemetry-collector
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: telemetry-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: telemetry-collector
+subjects:
+  - kind: ServiceAccount
+    name: log-collector
+    namespace: observability
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: log-collector
+  namespace: observability
+data:
+  config.alloy: |
+    // ---------------------------------------------------------------- pods
+    discovery.kubernetes "pods" {
+      role = "pod"
+      attach_metadata {
+        namespace = true
+      }
+    }
+
+    // Only tenant namespaces; the tenant comes from the namespace label.
+    discovery.relabel "tenant_pods" {
+      targets = discovery.kubernetes.pods.targets
+      rule {
+        source_labels = ["__meta_kubernetes_namespace_label_stakater_com_tenant"]
+        regex         = ".+"
+        action        = "keep"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_namespace_label_stakater_com_tenant"]
+        target_label  = "tenant"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label  = "container"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label  = "app"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app"]
+        regex         = "(.+)"
+        target_label  = "app"
+      }
+    }
+
+    // ---------------------------------------------------------------- logs
+    loki.source.kubernetes "pods" {
+      targets    = discovery.relabel.tenant_pods.output
+      forward_to = [loki.process.tenant.receiver]
+    }
+
+    loki.process "tenant" {
+      stage.tenant {
+        label = "tenant"
+      }
+      forward_to = [loki.write.loki.receiver]
+    }
+
+    loki.write "loki" {
+      endpoint {
+        url = "http://loki.observability.svc:3100/loki/api/v1/push"
+      }
+    }
+
+    // ------------------------------------------------------------- metrics
+    discovery.relabel "metrics_pods" {
+      targets = discovery.relabel.tenant_pods.output
+      rule {
+        source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_scrape"]
+        regex         = "true"
+        action        = "keep"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_port_name"]
+        regex         = "http"
+        action        = "keep"
+      }
+    }
+
+    prometheus.scrape "pods" {
+      targets         = discovery.relabel.metrics_pods.output
+      job_name        = "apps"
+      scrape_interval = "15s"
+      forward_to      = [
+        metrics_to_team.acme.receiver,
+        metrics_to_team.globex.receiver,
+      ]
+    }
+
+    declare "metrics_to_team" {
+      argument "team" { }
+
+      prometheus.relabel "keep" {
+        forward_to = [prometheus.remote_write.mimir.receiver]
+        rule {
+          source_labels = ["tenant"]
+          regex         = argument.team.value
+          action        = "keep"
+        }
+      }
+
+      prometheus.remote_write "mimir" {
+        endpoint {
+          url     = "http://mimir.observability.svc:8080/api/v1/push"
+          headers = {"X-Scope-OrgID" = argument.team.value}
+        }
+      }
+
+      export "receiver" {
+        value = prometheus.relabel.keep.receiver
+      }
+    }
+
+    // -------------------------------------------------------------- traces
+    otelcol.receiver.otlp "apps" {
+      grpc {
+        endpoint = "0.0.0.0:4317"
+      }
+      http {
+        endpoint = "0.0.0.0:4318"
+      }
+      output {
+        traces = [otelcol.processor.k8sattributes.apps.input]
+      }
+    }
+
+    otelcol.processor.k8sattributes "apps" {
+      extract {
+        metadata = ["k8s.namespace.name", "k8s.pod.name"]
+        label {
+          from     = "namespace"
+          key      = "stakater.com/tenant"
+          tag_name = "tenant"
+        }
+      }
+      pod_association {
+        source {
+          from = "connection"
+        }
+      }
+      output {
+        traces = [
+          traces_to_team.acme.input,
+          traces_to_team.globex.input,
+        ]
+      }
+    }
+
+    declare "traces_to_team" {
+      argument "team" { }
+
+      // Drop every span that is not from this team.
+      otelcol.processor.filter "keep" {
+        error_mode = "ignore"
+        traces {
+          span = ["resource.attributes[\"tenant\"] != \"" + argument.team.value + "\""]
+        }
+        output {
+          traces = [otelcol.exporter.otlphttp.tempo.input]
+        }
+      }
+
+      otelcol.auth.headers "team" {
+        header {
+          key   = "X-Scope-OrgID"
+          value = argument.team.value
+        }
+      }
+
+      otelcol.exporter.otlphttp "tempo" {
+        client {
+          endpoint = "http://tempo.observability.svc:4318"
+          auth     = otelcol.auth.headers.team.handler
+          tls {
+            insecure = true
+          }
+        }
+      }
+
+      export "input" {
+        value = otelcol.processor.filter.keep.input
+      }
+    }
+
+    // --------------------------------------------------------- TEAM ROUTES
+    metrics_to_team "acme" {
+      team = "acme"
+    }
+    metrics_to_team "globex" {
+      team = "globex"
+    }
+    traces_to_team "acme" {
+      team = "acme"
+    }
+    traces_to_team "globex" {
+      team = "globex"
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: log-collector
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: log-collector
+  template:
+    metadata:
+      labels:
+        app: log-collector
+    spec:
+      serviceAccountName: log-collector
+      containers:
+        - name: alloy
+          image: mirror.gcr.io/grafana/alloy:v1.12.0
+          args:
+            - run
+            - /etc/alloy/config.alloy
+            - --storage.path=/tmp/alloy
+            - --server.http.listen-addr=0.0.0.0:12345
+          ports:
+            - name: http
+              containerPort: 12345
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alloy
+            - name: data
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: log-collector
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+  namespace: observability
+spec:
+  selector:
+    app: log-collector
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: otlp-grpc
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http

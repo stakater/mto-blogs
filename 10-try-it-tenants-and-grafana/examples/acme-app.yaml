@@ -1,0 +1,126 @@
+# acme's app, in acme-dev: checkout calls payments, and load sends them a
+# request every 2 seconds, like a user. Both are podinfo
+# (ghcr.io/stefanprodan/podinfo): they write logs, expose Prometheus metrics
+# and send traces to the collector.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+  namespace: acme-dev
+  labels: {app: payments}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: payments}
+  template:
+    metadata:
+      labels: {app: payments}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9898"
+    spec:
+      containers:
+        - name: payments
+          image: ghcr.io/stefanprodan/podinfo:6.9.2
+          command: ["./podinfo", "--port=9898", "--level=debug", "--otel-service-name=payments"]
+          env:
+            - {name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, value: "http://collector.observability.svc:4317"}
+            - {name: OTEL_EXPORTER_OTLP_INSECURE, value: "true"}
+          ports:
+            - {name: http, containerPort: 9898}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+  namespace: acme-dev
+  labels: {app: payments}
+spec:
+  selector: {app: payments}
+  ports:
+    - {name: http, port: 9898, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: acme-dev
+  labels: {app: checkout}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: checkout}
+  template:
+    metadata:
+      labels: {app: checkout}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9898"
+    spec:
+      containers:
+        - name: checkout
+          image: ghcr.io/stefanprodan/podinfo:6.9.2
+          command: ["./podinfo", "--port=9898", "--level=debug", "--otel-service-name=checkout", "--backend-url=http://payments:9898/echo"]
+          env:
+            - {name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, value: "http://collector.observability.svc:4317"}
+            - {name: OTEL_EXPORTER_OTLP_INSECURE, value: "true"}
+          ports:
+            - {name: http, containerPort: 9898}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: acme-dev
+  labels: {app: checkout}
+spec:
+  selector: {app: checkout}
+  ports:
+    - {name: http, port: 9898, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load
+  namespace: acme-dev
+  labels: {app: load}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: load}
+  template:
+    metadata:
+      labels: {app: load}
+    spec:
+      containers:
+        - name: load
+          image: mirror.gcr.io/curlimages/curl:8.11.1
+          command: ["/bin/sh", "-c", 'n=0; while true; do n=$((n+1)); if [ $((n % 10)) -eq 0 ]; then curl -s -m 10 -o /dev/null http://checkout:9898/status/500; elif [ $((n % 7)) -eq 0 ]; then curl -s -m 10 -o /dev/null http://checkout:9898/delay/1; else curl -s -m 10 -o /dev/null -X POST -d "order $n" http://checkout:9898/echo; fi; sleep 2; done']
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
