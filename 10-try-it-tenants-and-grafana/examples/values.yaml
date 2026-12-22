@@ -6,10 +6,10 @@
 grafana:
   name: grafana
 
-# Multi-Tenant Operator runs Template Operator under this ServiceAccount.
+# Template Operator v2, from step 1, runs under this ServiceAccount.
 templateOperator:
-  serviceAccountName: tenant-operator-template-operator-v2
-  namespace: multi-tenant-operator
+  serviceAccountName: template-operator-v2
+  namespace: template-operator-v2
 
 # A deleted tenant's organization goes after one minute, so the tutorial can
 # show it. The default is five. A tenant that comes back in time is meant to

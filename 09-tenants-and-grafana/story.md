@@ -68,13 +68,13 @@ one dashboard for every tenant, hand edits undone, a tenant removed.
 - A Grafana instance per tenant. Parked in the backlog.
 - Grafana Enterprise features.
 
-## To confirm before review
+## Open questions, and what was decided
 
-| # | Question | Who | Why it matters |
+| # | Question | Who, or the decision | Why it matters |
 |---|---|---|---|
-| 1 | Is there a public install path for the extension, both the chart and Grafana Config Operator? Both repositories are private, with no release. Grafana Config Operator's code waits in its PR #4; the validation cluster runs build 7669b6c, deployed with kustomize | Engineering | Without it nobody can follow the tutorial. Step 4 is a placeholder until then |
-| 2 | Does Red Hat Developer want a Grafana article? Grafana isn't a Red Hat product | Raffaele | The outlet. If not, it goes to the Stakater blog only |
-| 3 | Which Multi-Tenant Operator release ships a Template Operator the chart supports? The chart needs Template Operator v2 PR #91 (merged 2026-11-12); its newest release, v0.0.8, doesn't have it. Multi-Tenant Operator 1.11.1 installs Template Operator v2 with its chart 0.0.8; the validation cluster runs a build of `main` (67f9172) | Engineering | Step 1's version, and whether a reader can follow it today |
+| 1 | Is there a public install path for the extension, both the chart and Grafana Config Operator? Both repositories are private, with no release. Grafana Config Operator's code waits in its PR #4; the validation cluster runs build 7669b6c, deployed with kustomize | Decided 2026-12-22: hold both posts until the parts are released; the version shown is the chart's 0.1.0 | Steps 1 and 4 and Clean up are filled in, and run again, at release |
+| 2 | Does Red Hat Developer want a Grafana article? Grafana isn't a Red Hat product, and Red Hat ships no Grafana: the only one in the OpenShift catalog is the community Grafana Operator | Decided 2026-12-22: the Stakater blog first, then offered to Red Hat Developer | The outlet |
+| 3 | Which Template Operator does the tutorial need? The chart needs Template Operator v2 PR #91 (merged 2026-11-12); its newest release, v0.0.8, doesn't have it, and Multi-Tenant Operator 1.11.1 installs that one | Decided 2026-12-22: step 1 installs Template Operator v2 on its own, with its chart; the version is the first release with PR #91 | Step 1 doesn't wait for a Multi-Tenant Operator release |
 | 4 | The Grafana Operator writes into whichever organization its administrator last opened in the browser. The tutorial's `grafana.yaml` pins it to the main organization with a header. Verified on Kind with the same versions, and on OpenShift on 2026-12-21: with the header, the operator wrote nothing into a throwaway organization the administrator had opened. Answered unless engineering sees a gap | Engineering | Without it, an administrator who opens a team's organization (step 7) can copy every shared dashboard into it |
 | – | Answered: publish on the rebuilt extension (it's built); storage with real data (learning-only Loki, Mimir, Tempo and a collector); the Grafana Operator from the Software Catalog works on OpenShift (5.26.0) | – | – |
 
@@ -102,7 +102,7 @@ does, but doesn't need that tutorial or Vault.
 
 | Step | Outcome | Screenshot or clip |
 |---|---|---|
-| 1 | Multi-Tenant Operator is installed, with its console, Template Operator and Dex | |
+| 1 | Multi-Tenant Operator is installed, with its console and Dex, and Template Operator v2 beside it | |
 | 2 | One Grafana runs, with storage for each team's data and a collector | |
 | 3 | Anna and Ben exist in Dex, and Grafana is a client of Dex | |
 | 4 | The Grafana extension is installed (placeholder until there is a public install path) | |

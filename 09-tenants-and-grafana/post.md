@@ -1,8 +1,8 @@
 # One Grafana, an organization for every tenant
 
 <!--
-Outlet: Red Hat Developer (explainer), then the Stakater blog, canonical link back.
-[To confirm with Raffaele: whether Red Hat Developer takes a Grafana article.]
+Outlet: the Stakater blog first, then offered to Red Hat Developer. Grafana
+isn't a Red Hat product.
 Its tutorial is post 10, "Hands-on: one Grafana, an organization for every tenant".
 Authors: Ayesha Arshad (Stakater), Rasheed Amir (Stakater), Raffaele Spazzoli (Red Hat).
 Target: 1,500 to 2,000 words.
@@ -10,8 +10,8 @@ Status: DRAFT. Rewritten for the extension as it is built now: a chart of
 Template Operator templates, and Grafana Config Operator. Claims trace to the
 chart's README and to post 10's validation run on OpenShift 4.21
 (2026-12-11 to 2026-12-21), which also gave the screenshots and clips here.
-Every "[To confirm: ...]" is an open question from story.md and comes out
-before review.
+Every "[At release: ...]" is filled in when the extension is released; the
+decisions behind it are in story.md.
 Title options:
   - One Grafana, an organization for every tenant
   - One tenant, from OpenShift to Grafana
@@ -283,9 +283,8 @@ You bring an OpenShift cluster. The companion tutorial,
 [Hands-on: one Grafana, an organization for every tenant](https://github.com/stakater/mto-blogs/tree/main/10-try-it-tenants-and-grafana),
 takes you from there to Anna and Ben signing in, each to their own team's
 organization, with their own app's logs.
-[To confirm with engineering: the public way to install the Grafana
-extension. The product documentation says to contact Stakater until it's
-published.]
+[At release: the public way to install the Grafana extension. Posts 9 and
+10 are held until it's published.]
 
 This article is about Grafana itself. Keeping each team's logs, metrics and
 traces apart in the storage behind it, with every query checked, is covered

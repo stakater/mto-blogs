@@ -6,18 +6,24 @@ Companion to post 9, "One Grafana, an organization for every tenant", which expl
 Screenshots and clips: captured in the validation run by the scripts in
 capture/. The full list, with highlights, is in screenshots/README.md.
 
-STATUS: the whole tutorial, from Before you start to Clean up, ran on
-OpenShift 4.21 on 2026-12-21 (hc-ocp-blogs, Multi-Tenant Operator 1.11.1),
-on a cluster cleaned of an earlier Grafana install. Steps 5 to 13 also ran
-on 2026-12-11, with 1.10.2. Multi-Tenant Operator was installed already, and
-five tenants from other work stayed, with the Quota small, so Clean up kept
-that Quota. Outputs are what we saw, with only this tutorial's two tenants
-kept, and organization IDs as a fresh Grafana gives them. Open items, each
-marked "[To confirm: ...]": the extension's version and public source
-(Before you start), the Multi-Tenant Operator release whose Template
-Operator it supports (step 1), the public install commands (step 4), and
-removing Grafana Config Operator (Clean up). The first three block a reader
-today.
+STATUS: HELD until the extension's two parts, and a Template Operator v2
+release with PR #91, are public. The whole tutorial, from Before you start
+to Clean up, ran on OpenShift 4.21 on 2026-12-21 (hc-ocp-blogs, Multi-Tenant
+Operator 1.11.1), on a cluster cleaned of an earlier Grafana install. Steps 5
+to 13 also ran on 2026-12-11, with 1.10.2. That run used Multi-Tenant
+Operator's own Template Operator, with its image replaced by a build of main
+(67f9172). Since 2026-12-22, step 1 installs Template Operator v2 on its own,
+with its chart. That install was checked by rendering the chart from main
+(255d882), not on a cluster: the validation cluster's Template Operator also
+serves other work. Multi-Tenant Operator was installed already, and five
+tenants from other work stayed, with the Quota small, so Clean up kept that
+Quota. Outputs are what we saw, with only this tutorial's two tenants kept,
+and organization IDs as a fresh Grafana gives them. Each "[At release: ...]"
+is filled in when the parts are released: the extension's public source, the
+Template Operator release, the install commands (steps 1 and 4), and
+removing Grafana Config Operator. Then steps 1, 4 and Clean up run again,
+with the released parts. Outlet: the Stakater blog first, then offered to Red
+Hat Developer.
 -->
 
 In [One Grafana, an organization for every tenant](../09-tenants-and-grafana/post.md),
@@ -63,16 +69,21 @@ Here's what you'll install:
 
 | Component | Version | From | Job |
 |---|---|---|---|
-| Multi-Tenant Operator | 1.11.1 | Software Catalog (OperatorHub) | Owns the tenants. Runs the console, Dex for sign-in, and Template Operator |
+| Multi-Tenant Operator | 1.11.1 | Software Catalog (OperatorHub) | Owns the tenants. Runs the console, and Dex for sign-in |
+| Template Operator v2 | [At release: the first release with PR #91] | Its chart, `oci://ghcr.io/stakater/charts/template-operator-v2` | Renders the extension's templates for every tenant |
 | Grafana Operator | 5.26.0 | Software Catalog (OperatorHub), community | Runs Grafana, and holds what the platform team writes once |
 | Grafana | 13.2.7 | [`grafana.yaml`](examples/grafana.yaml) | The one Grafana for every team |
 | Loki, Mimir, Tempo and Grafana Alloy | 3.4.2, 2.17.0, 2.7.2 and 1.12.0 | [`telemetry.yaml`](examples/telemetry.yaml), [`collector.yaml`](examples/collector.yaml) | Storage for each team's logs, metrics and traces, and the collector that fills it. For learning only |
-| Grafana extension for Multi-Tenant Operator | [To confirm: version] | [To confirm: the public source] | Turns each tenant into a Grafana organization, with its sign-in, data sources and dashboards |
+| Grafana extension for Multi-Tenant Operator | 0.1.0 | [At release: the public source] | Turns each tenant into a Grafana organization, with its sign-in, data sources and dashboards |
 
-The extension has two parts. A chart gives Template Operator, which ships
-with Multi-Tenant Operator, the templates that describe a tenant's corner of
-Grafana. Grafana Config Operator, from Stakater, writes what those templates
-render into Grafana, through Grafana's own API.
+The extension has two parts. A chart gives Template Operator the templates
+that describe a tenant's corner of Grafana. Grafana Config Operator, from
+Stakater, writes what those templates render into Grafana, through Grafana's
+own API.
+
+Multi-Tenant Operator can run Template Operator v2 too. This tutorial
+installs it on its own, because the extension needs a newer version than the
+one in Multi-Tenant Operator 1.11.1.
 
 The Multi-Tenant Operator Basic edition is free with no expiry, and manages
 up to two tenants. That's exactly what this tutorial uses.
@@ -92,22 +103,15 @@ versions, **Operators → OperatorHub**), search for **multi tenant**, and
 install **Multi Tenant Operator** with the defaults. It installs into the
 `multi-tenant-operator` namespace.
 
-[To confirm with engineering: the Multi-Tenant Operator release whose
-Template Operator the Grafana extension supports. The extension needs
-Template Operator v2 PR #91 (merged 2026-11-12), and its newest release,
-v0.0.8, doesn't have it. Multi-Tenant Operator 1.11.1 installs Template
-Operator v2 with its chart 0.0.8; the validation cluster replaced the image
-with a build of `main` (67f9172), in the `TemplateOperatorV2` resource.]
-
-Switch on Template Operator, the console, and Dex, which signs people in to
-the console and, in this tutorial, to Grafana. The first line waits until the
-operator has made its configuration:
+Switch on the console, and Dex, which signs people in to the console and, in
+this tutorial, to Grafana. The first line waits until the operator has made
+its configuration:
 
 ```bash
 until oc -n multi-tenant-operator get integrationconfig tenant-operator-config >/dev/null 2>&1; do sleep 10; done
 oc -n multi-tenant-operator patch integrationconfig tenant-operator-config --type merge -p '{
   "spec": {
-    "components": {"templateOperatorV2": {"mode": "Managed"}, "console": true},
+    "components": {"console": true},
     "accessControl": {"privileged": {"users": ["mto@stakater.com"]}}
   }}'
 until oc -n multi-tenant-operator get route -o name | grep -q dex; do sleep 10; done
@@ -123,20 +127,36 @@ tenant-operator-multi-tenant-operator.apps.<your cluster domain>
 
 Multi-Tenant Operator refuses a namespace that belongs to no tenant, unless
 it's privileged. Grafana and its storage run in the namespace
-`observability`, and Grafana Config Operator in
-`grafana-config-operator-system`. Neither belongs to a tenant, so make both
-privileged:
+`observability`, Grafana Config Operator in `grafana-config-operator-system`,
+and Template Operator in `template-operator-v2`. None of them belongs to a
+tenant, so make all three privileged:
 
 ```bash
 oc -n multi-tenant-operator patch integrationconfig tenant-operator-config --type json -p '[
   {"op":"add","path":"/spec/accessControl/privileged/namespaces/-","value":"^observability$"},
-  {"op":"add","path":"/spec/accessControl/privileged/namespaces/-","value":"^grafana-config-operator-system$"}
+  {"op":"add","path":"/spec/accessControl/privileged/namespaces/-","value":"^grafana-config-operator-system$"},
+  {"op":"add","path":"/spec/accessControl/privileged/namespaces/-","value":"^template-operator-v2$"}
 ]'
 ```
 
-**What just happened:** Multi-Tenant Operator is running, with its console,
-Template Operator and Dex. `DEX_HOST` is where Dex signs people in. Later
-steps use it.
+Now install Template Operator v2 with its chart and
+[`template-operator-v2-values.yaml`](examples/template-operator-v2-values.yaml).
+The values let OpenShift issue the certificate for its webhook, in place of
+cert-manager. The last line waits until it runs:
+
+```bash
+helm upgrade --install template-operator-v2 oci://ghcr.io/stakater/charts/template-operator-v2 \
+  --version <the Template Operator release> \
+  --namespace template-operator-v2 --create-namespace -f template-operator-v2-values.yaml
+oc -n template-operator-v2 rollout status deployment/template-operator-v2-controller-manager --timeout=300s
+```
+
+[At release: the Template Operator release, the first with PR #91, and this
+block's expected output. Its chart and images are private until then.]
+
+**What just happened:** Multi-Tenant Operator is running, with its console
+and Dex, and Template Operator v2 runs beside it. `DEX_HOST` is where Dex
+signs people in. Later steps use it.
 
 **In production,** give the platform tools a tenant of their own, such as
 `platform`, so Multi-Tenant Operator manages their access like any team's.
@@ -284,8 +304,8 @@ works with the extension.
 The extension is the chart and Grafana Config Operator, described in
 [Before you start](#before-you-start).
 
-[To confirm with engineering: the public install commands for Grafana Config
-Operator and for the chart. Neither is released yet, and both repositories
+[At release: the public install commands for Grafana Config Operator and for
+the chart. Neither is released yet, and both repositories
 are private; Grafana Config Operator's code waits in its PR #4. The
 validation cluster has the chart 0.1.0, installed with Helm from a checkout,
 and Grafana Config Operator build 7669b6c, deployed from source with
@@ -714,6 +734,12 @@ oc -n observability delete templates.templates.v2.stakater.com --all
 helm uninstall grafana-config-mto -n observability
 rm my-values.yaml
 
+# Template Operator v2. Helm keeps its CRDs: delete them too, unless
+# something else on the cluster uses Template Operator v2.
+helm uninstall template-operator-v2 -n template-operator-v2
+oc delete namespace template-operator-v2
+oc delete crd templates.templates.v2.stakater.com templateinstances.templates.v2.stakater.com
+
 # Grafana, its storage and the collector
 oc delete -f collector.yaml -f telemetry.yaml
 oc -n observability delete grafanas.grafana.integreatly.org grafana
@@ -724,13 +750,13 @@ oc delete -f dex-people.yaml -f dex-client.yaml
 oc -n multi-tenant-operator delete secret dex-user-anna dex-user-ben
 
 # Last, Grafana Config Operator
-# [To confirm with engineering: removing Grafana Config Operator. Today it's
-# deployed from source with kustomize; the public install decides how.]
+# [At release: removing Grafana Config Operator. Today it's deployed from
+# source with kustomize; the public install decides how.]
 ```
 
-If you keep Multi-Tenant Operator, remove the two namespaces step 1 made
-privileged from its `IntegrationConfig`. Step 1's other changes, Template
-Operator, the console and Dex, stay on; switch them off there if you don't
+If you keep Multi-Tenant Operator, remove the three namespaces step 1 made
+privileged from its `IntegrationConfig`. Step 1's other changes, the console
+and Dex, stay on; switch them off there if you don't
 want them. To remove the Grafana Operator and
 Multi-Tenant Operator as well, uninstall them from **Installed Operators**.
 

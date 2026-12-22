@@ -6,6 +6,7 @@ the tutorial for the steps.
 
 | File | Used in | What |
 |---|---|---|
+| [template-operator-v2-values.yaml](template-operator-v2-values.yaml) | Step 1 | Template Operator v2's chart, on OpenShift: the webhook's certificate from OpenShift's service CA |
 | [grafana.yaml](grafana.yaml) | Step 2 | One Grafana, run by the Grafana Operator, with a route |
 | [telemetry.yaml](telemetry.yaml) | Step 2 | Loki behind a small gateway, Mimir and Tempo: storage for each team's logs, metrics and traces. For learning only |
 | [collector.yaml](collector.yaml) | Step 2 | The collector (Grafana Alloy): each team's data, under the team from its namespace label. For learning only |
