@@ -1,19 +1,19 @@
 # Content system
 
-How every piece we make, from a one-line post to a book, is built from the
-same small parts, so that writing something once serves every format.
+How every piece of a topic, from a post on X to the written tutorial, is
+built from the same small parts, so that what we prove once serves every
+format.
 
 [content-strategy.md](content-strategy.md) says **what** we publish for a
 topic and where: the explainer, the tutorial, the video, the channels. This
-page says **how the pieces are built and how they connect**, from the
-smallest to the largest, and up to the book in [book/](book/).
+page says **how the pieces are built and how they connect**.
 
 ## The idea in one paragraph
 
-We don't write one long text and cut it up, and we don't write posts and
-staple them into a book. We keep a library of **blocks**, each one idea with
-its proof, and a **spine**, the book's outline. Every piece is assembled
-from blocks, in the order the spine gives. A fact is fixed once, in its
+We don't write one long text and cut it up. We keep a library of
+**blocks**, each one idea with its proof, and every piece of a topic is
+assembled from them: the explainer, the written tutorial, the video
+tutorial and its cuts, the social posts. A fact is fixed once, in its
 block, and every piece that uses it can be found and updated.
 
 ## The layers
@@ -22,28 +22,25 @@ block, and every piece that uses it can be found and updated.
 flowchart TB
     S["Sources<br/>extension repos and tests · product docs<br/>sales decks · customer calls"]
     B["Blocks<br/>one idea each, with its proof and status"]
-    SP["Spine<br/>the book's outline: the argument, in order"]
+    T["Topic<br/>one question, answered in pieces"]
     S --> B
-    B --> SP
-    SP --> CH["Chapter = topic"]
-    CH --> EX["Explainer (why)"]
-    CH --> TU["Tutorial (how)"]
+    B --> T
+    T --> EX["Explainer (why)"]
+    T --> WT["Written tutorial (how)"]
     EX --> TALK["Talk or deck"]
-    TU --> VID["Full video"]
-    VID --> DEMO["4-minute demo"]
-    DEMO --> CLIP["30-second clip"]
+    WT --> VT["Video tutorial: the full walkthrough"]
+    VT --> DEMO["Demo video: 3 to 5 minutes"]
+    DEMO --> CLIP["Short clip: 30 seconds"]
     B --> LI["LinkedIn post (one block)"]
     LI --> X["Post on X (one line)"]
-    CH --> EB["E-book (several chapters)"]
-    EB --> BOOK["Book (every chapter)"]
 ```
 
 | Layer | What it is | Where it lives |
 |---|---|---|
 | **Sources** | What's true. Each extension's README and end-to-end suite, the product docs, the `mto-sales` decks, customer conversations | Their own repositories |
 | **Blocks** | The smallest thing that's true on its own and can be proven | [`blocks/`](../blocks/), one file each |
-| **Spine** | The book's argument, as parts and chapters. Each chapter is a topic | [book/spine.md](book/spine.md) |
-| **Pieces** | What readers see: posts, videos, social posts, e-book, book | The topic folders, and the channels |
+| **Topic** | One question platform teams ask, answered in pieces that point to each other | The topic folders, planned in [content-strategy.md](content-strategy.md) |
+| **Pieces** | What readers and viewers see | The topic folders, and the channels |
 
 ## Blocks
 
@@ -88,14 +85,19 @@ Three rules:
 |---|---|---|---|
 | **Post on X** | Anyone scrolling | One line of one block | One to three sentences |
 | **LinkedIn post** | Platform leads, in their feed | One block: a scene, a concept or a number | 150 to 300 words |
-| **30-second clip** | Feeds | One demo block | 30 seconds |
-| **4-minute demo** | Deciders, and people who don't read | The tutorial's strongest demos | 3 to 5 minutes |
-| **Full video** | Engineers | The whole tutorial, recorded | As long as the tutorial |
+| **Short clip** | Feeds | One demo block, cut from the demo video | 30 seconds |
+| **Demo video** | Deciders, and people who don't read | The strongest demos, cut from the video tutorial | 3 to 5 minutes |
+| **Video tutorial** | Engineers who'd rather watch | The written tutorial, recorded in one run, step by step | As long as the tutorial |
+| **Written tutorial** | The engineer trying it | Demos, screenshots, limits | As long as the steps need |
 | **Explainer** | The people deciding | A scene, problems, a concept, a pattern, a diagram, limits | 1,500 to 2,000 words |
-| **Tutorial** | The engineer trying it | Demos, screenshots, limits | As long as the steps need |
-| **Talk or deck** | A room | The explainer's spine, with its diagram and demos | 20 to 40 minutes |
-| **E-book** | Leads, as a free download | Several chapters, edited to read as one | 60 to 100 pages |
-| **Book** | Practitioners who want the whole picture | Every chapter, in the spine's order | 200 to 300 pages |
+| **Talk or deck** | A room | The explainer's argument, with its diagram and demos | 20 to 40 minutes |
+
+**The written tutorial is the source of truth.** The video tutorial is
+recorded from a run of it, the demo and the clip are cut from that
+recording, and the explainer claims only what it proves, as
+[content-strategy.md](content-strategy.md) says. How videos are planned and
+recorded is in the [video](guidelines/video.md) and
+[recording](guidelines/recording.md) guidelines.
 
 **Extraction isn't copy and paste.** Each format has its own reader and
 rhythm. Blocks save the research and the proof, never the writing: every
@@ -106,13 +108,13 @@ piece is still written for its reader. The LinkedIn rules in `mto-sales`
 
 | Shelf life | What | Where it belongs |
 |---|---|---|
-| **Years** | The why, the concepts, the patterns | The book |
-| **Months** | One tool's argument and its limits | Explainers, e-book |
-| **Weeks** | Commands, versions, screenshots | Tutorials and videos, in this repository |
+| **Years** | The why, the concepts, the patterns | Explainers and talks |
+| **Months** | One tool's argument and its limits | Explainers |
+| **Weeks** | Commands, versions, screenshots | Written and video tutorials, in this repository |
 | **Days** | One sharp line | LinkedIn, X |
 
-So the book carries the durable blocks, and points to this repository for
-the steps. It doesn't go out of date when OpenShift ships a new version.
+So an explainer stays true when OpenShift ships a new version, and only the
+tutorial and its video need re-doing.
 
 ## When a fact changes
 
@@ -128,17 +130,16 @@ sequenceDiagram
     Pc->>Pc: published pieces get a correction or an update note
 ```
 
-The tutorial is still the source of truth for its topic, as
-[content-strategy.md](content-strategy.md) says. A block whose source is a
-tutorial changes when the tutorial changes.
+A block whose source is a tutorial changes when the tutorial changes. If a
+step changes, the tutorial changes first, then the video is re-recorded.
 
 ## How a topic feeds the system
 
 The [stages for a topic](content-strategy.md#how-a-topic-is-made) stay as
 they are. One step is added after the validation run: **harvest the
 blocks**. Every demo, screenshot, number and limit the run proved becomes a
-block, with `status: tested` and the run as its source. The chapter in the
-spine then lists them.
+block, with `status: tested` and the run as its source. The topic's social
+posts and video cuts are then built from those blocks.
 
 ## What we don't do yet
 
@@ -147,6 +148,3 @@ spine then lists them.
   pieces.
 - **No blocks for things that aren't built.** Designs stay in their
   extension repositories until they're built and tested.
-- **Nothing reused before the rights are clear.** Posts published on Red Hat
-  Developer may not be ours alone to reuse in a book. See
-  [book/publishing-plan.md](book/publishing-plan.md).

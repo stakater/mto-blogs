@@ -33,10 +33,10 @@ you're working on, and tick its checklist before review.
 Plan every screenshot as a slot in the post and a row in the shot list, with
 its highlight, before anything is captured.
 
-Every piece, from a post on X to the book, is built from **blocks**: one
-idea each, with its proof and status. A piece never claims more than its
-blocks' status. See [docs/content-system.md](docs/content-system.md), and
-the book's outline in [docs/book/spine.md](docs/book/spine.md).
+Every piece, from a post on X to the written tutorial and its video, is
+built from **blocks**: one idea each, with its proof and status. A piece
+never claims more than its blocks' status. See
+[docs/content-system.md](docs/content-system.md).
 
 ## What every post must do
 
