@@ -551,33 +551,52 @@ namespaces. You changed the team once, not once per namespace per cluster.
 ## Step 9: Let a team create its own namespace
 
 Anna needs a scratch namespace on the development spoke. She doesn't open a
-pull request for it. She creates it, on the spoke, as an owner of `acme`:
+pull request for it. She creates it, on the spoke, as an owner of `acme`.
+
+Multi-Tenant Operator checks two things before it lets the namespace in.
+The namespace must name its tenant in the `stakater.com/tenant` label, and
+the person who creates it must own that tenant. To check ownership, it looks
+up the person's real group on the cluster, so impersonating the group isn't
+enough for this step. As cluster administrator, make `acme-owners` a real
+group on the development spoke, with Anna in it:
 
 ```bash
-oc --context "$DEV" create namespace acme-scratch \
-  --as anna --as-group acme-owners
+oc --context "$DEV" adm groups new acme-owners anna
+```
+
+```
+group.user.openshift.io/acme-owners created
+```
+
+`oc create namespace` can't set a label, so Anna creates the namespace from
+a short manifest:
+
+```bash
+oc --context "$DEV" create --as anna --as-group acme-owners -f - <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: acme-scratch
+  labels:
+    stakater.com/tenant: acme
+EOF
 ```
 
 ```
 namespace/acme-scratch created
 ```
 
-[To confirm with engineering: that a tenant owner can create a namespace
-this way while the `Tenant` is managed from Git, the exact command, and that
-the namespace survives the next sync from the hub. If it doesn't work this
-way, this step changes or comes out.]
+**In production,** people and groups come from your identity provider, and
+Anna applies the same manifest signed in as herself.
 
-It joined her team, with the team's access:
+Multi-Tenant Operator gave the new namespace the team's access:
 
 ```bash
-oc --context "$DEV" get namespace acme-scratch \
-  -o jsonpath='tenant={.metadata.labels.stakater\.com/tenant}{"\n"}'
 oc --context "$DEV" auth can-i create deployments -n acme-scratch \
   --as anna --as-group acme-owners
 ```
 
 ```
-tenant=acme
 yes
 ```
 
@@ -612,10 +631,14 @@ acme-scratch   Active   2m
 **What just happened:** the namespace was never in Git, so the hub couldn't
 have sent it. Multi-Tenant Operator, on the spoke, saw an owner of `acme`
 create it, made it part of the tenant, and counted it against the team's
-one budget. [To confirm with engineering: the quota is one budget across
-all the tenant's namespaces.] Template Operator saw a new namespace with a tenant's
-label and wrote the guardrail into it. The namespace exists only on this
-cluster, which is what Anna wanted.
+one budget. That budget is one OpenShift cluster resource quota, which
+selects every namespace with the tenant's label, so the new namespace
+shares the team's budget and doesn't add to it. Template Operator saw a new
+namespace with a tenant's label and wrote the guardrail into it. The sync
+from the hub left the namespace alone, because Multi-Tenant Operator removes
+a namespace only if it created that namespace from the names in the
+`Tenant`. The namespace exists only on this cluster, which is what Anna
+wanted.
 
 ## Step 10: See the boundary hold on every cluster
 
@@ -652,21 +675,27 @@ namespaces on the development spoke, as a cluster administrator might by
 mistake:
 
 ```bash
-RB=$(oc --context "$DEV" -n acme-apps get rolebindings \
-  -o jsonpath='{.items[?(@.subjects[0].name=="acme-owners")].metadata.name}')
-oc --context "$DEV" -n acme-apps delete rolebinding $RB
-sleep 30
-oc --context "$DEV" auth can-i create deployments -n acme-apps \
-  --as anna --as-group acme-owners
+RB=acme-owner-admin-binding
+oc --context "$DEV" -n acme-apps delete rolebinding "$RB" \
+  && sleep 30 \
+  && oc --context "$DEV" -n acme-apps get rolebinding "$RB" \
+  && oc --context "$DEV" auth can-i create deployments -n acme-apps \
+       --as anna --as-group acme-owners
 ```
 
 ```
+rolebinding.rbac.authorization.k8s.io "acme-owner-admin-binding" deleted
+NAME                       ROLE                AGE
+acme-owner-admin-binding   ClusterRole/admin   25s
 yes
 ```
 
+Each command runs only if the one before it worked. If the delete fails,
+nothing after it runs, so the step can't look as if it worked.
+
 **What just happened:** Multi-Tenant Operator put the role binding back, on
-the spoke. The hub wasn't involved: the `Tenant` hadn't changed, so Argo CD
-saw nothing to do.
+the spoke. Its age shows it's a new one. The hub wasn't involved: the
+`Tenant` hadn't changed, so Argo CD saw nothing to do.
 
 **Then, the tenant itself.** Delete `globex` from the development spoke:
 
@@ -718,14 +747,21 @@ oc --context "$HUB" delete -f hub/gitops-clusters.yaml
 oc --context "$HUB" label managedcluster "$DEV_CLUSTER" "$PROD_CLUSTER" environment-
 
 # The guardrails and the teams on each spoke, if the hub left any. Multi-Tenant Operator keeps
-# a deleted tenant's namespaces, so delete those too.
+# a deleted tenant's namespaces, its cluster resource quota and the groups it made, so delete
+# those too.
 for CTX in "$DEV" "$PROD"; do
   oc --context "$CTX" -n multi-tenant-operator delete templateinstance tenant-guardrails --ignore-not-found
   oc --context "$CTX" -n multi-tenant-operator delete template tenant-guardrails --ignore-not-found
   oc --context "$CTX" delete tenant acme globex --ignore-not-found
   oc --context "$CTX" delete quotas.tenantoperator.stakater.com acme-quota globex-quota --ignore-not-found
   oc --context "$CTX" delete namespace acme-apps acme-build acme-data acme-scratch globex-apps --ignore-not-found
+  oc --context "$CTX" delete clusterresourcequota acme globex --ignore-not-found
+  oc --context "$CTX" get groups -o name | grep -E '/(acme|globex)-(owner|edit|view)-group-' \
+    | xargs -r oc --context "$CTX" delete
 done
+
+# The group you made for Anna in step 9
+oc --context "$DEV" delete group acme-owners --ignore-not-found
 ```
 
 To detach the spokes, remove them from **Infrastructure → Clusters** on the
