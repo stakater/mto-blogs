@@ -1,0 +1,16 @@
+# Values for Template Operator v2's chart, on OpenShift. Everything not set
+# here keeps the chart's default.
+
+# OpenShift's service CA issues the webhook's certificate, so the chart needs
+# no cert-manager.
+certManager:
+  enabled: false
+
+# The service CA puts its CA bundle into the webhook configuration, and makes
+# the certificate Secret under the name the chart mounts.
+webhookConfig:
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"
+webhookService:
+  annotations:
+    service.beta.openshift.io/serving-cert-secret-name: template-operator-v2-webhook-server-cert

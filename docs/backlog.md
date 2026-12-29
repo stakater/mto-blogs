@@ -73,15 +73,32 @@ the same level as the Enterprise one.
 
 **Status:** idea.
 
-### The same tenant in more tools: Grafana and others
+### The same tenant in more tools
 
-**Why:** the series' larger point is that one tenant reaches every tool. The
-Grafana extension runs today; others follow.
+**Why:** the series' larger point is that one tenant reaches every tool.
 
-**Before writing:** pick the next tool by what's built and tested, using
-`mto-sales` `docs/extensions-backlog.md`.
+**Started:** Grafana, as an organization per tenant on one shared Grafana
+(topic 5, posts [9](../09-tenants-and-grafana/post.md) and
+[10](../10-try-it-tenants-and-grafana/post.md)).
 
-**Status:** idea.
+**Before writing the next one:** pick the tool by what's built and tested,
+using `mto-sales` `docs/extensions-backlog.md`.
+
+**Status:** one started; the rest are ideas.
+
+### Tenant telemetry behind one Grafana: Loki, Mimir and Tempo
+
+**Why:** post 9 gives each tenant an organization, a sign-in and dashboards
+on one shared Grafana. The other half of the story is the data: each tenant
+reaching only its own logs, metrics and traces, with gateways that check
+every write and every query. Post 9 says it's covered in a later article.
+
+**Before writing:** a public install path for the gateways and the
+collector configuration, and a decision on which signals the tutorial
+carries. The `mto-sales` deck `/grafana-oss` and the Multi-Tenant Operator
+docs (Grafana stack) are the sources.
+
+**Status:** idea. Promised in post 9.
 
 ### Ansible Automation Platform and Multi-Tenant Operator: better together
 
@@ -121,6 +138,80 @@ Event-Driven Ansible reacting when the tenant is ready.
   (`kubernetes.core`, `servicenow.itsm`), and a run end to end.
 
 **Status:** deck in progress.
+
+### A dedicated ingress for a tenant (ingress sharding)
+
+**Why:** on OpenShift every tenant's traffic goes through one shared router:
+the same router pods, the same domain, the same load balancer address. A few
+tenants need their own. The pull is concrete: a dedicated address for
+firewall allow-lists, their own domain and certificate, router compute that
+a noisy neighbour can't exhaust, and dedicated nodes for regulated
+workloads.
+
+**The idea:** OpenShift already shards ingress. An `IngressController`
+selects namespaces by label, and Multi-Tenant Operator already labels every
+tenant namespace with `stakater.com/tenant`, so the tenant is the shard key
+and a new namespace joins its shard without anyone editing the controller.
+The mechanism is nearly free. The economics and the enforcement are the
+design.
+
+**What a post would have to say plainly:**
+
+| Point | Detail |
+|---|---|
+| Opt-in, never for every tenant | A shard with its own load balancer is a cloud load balancer per tenant, plus two router pods, DNS and a certificate. Forty tenants would be forty load balancers. Most tenants stay on the shared router |
+| What a shard adds, and what it doesn't | The shared router already isolates routes and does TLS per route. A shard adds a dedicated address, domain and certificate, dedicated compute, and dedicated placement. Pitch those, not "isolation" |
+| A shard routes, it doesn't enforce | Sharding selectors are inclusive: the default router still admits the tenant's routes unless it's restricted. A real boundary needs admission control that keeps a tenant's routes on its own domain and shard, or a restricted default router. That has to ship with the feature, not be hand-written per tenant |
+| Who owns what | The `IngressController` is cluster-scoped, so the platform provisions it when a tenant opts in; the tenant owns its routes |
+
+**Open design forks,** from the `mto-sales` deck `/ingress-sharding`:
+
+- **The load-balancer model:** a dedicated cloud load balancer per tenant
+  (clean, costly, bound by account quotas), one shared load balancer split
+  by host (cheaper, but no dedicated address), or node ports or host
+  networking on dedicated nodes for on-premises clusters.
+- **An extension or part of the tenant:** the other extensions give a tenant
+  a scoped login to a tool. Ingress is a slice of infrastructure, closer to
+  quota and network policy, so it may belong in the `Tenant` itself.
+- **Routes or Gateway API:** routes and sharding are where customers are
+  today; Gateway API is where OpenShift is heading. Decide the relationship
+  on purpose, so there aren't two overlapping stories.
+
+**Before writing:** nothing is built or decided. First a real user story
+(who is asking, and for which of the four pulls), then the load-balancer
+cost on the target platform, a measured ceiling for shards per cluster, and
+the three forks settled. Then an extension or feature that is built and
+tested. Only then an explainer and a tutorial, and Raffaele's view on where
+Red Hat is steering customers between routes and Gateway API.
+
+**Status:** idea, parked until there is a design.
+
+### A tool instance per tenant: Grafana, Argo CD and others
+
+**Why:** the series tells the shared-instance story first: one Grafana, one
+Argo CD, one Quay, with the tenant boundary carried into each. Some tenants
+need what a shared instance can't give them: their own plugins or sign-in
+provider in Grafana, their own Argo CD control plane, their own upgrade
+schedule. An instance per tenant, opt-in, is the answer for those few, and
+it costs an instance to run and upgrade for each.
+
+**What's parked here:**
+
+| Topic | Shape |
+|---|---|
+| A Grafana instance per tenant | Opt-in, alongside the shared Grafana with an organization per tenant |
+| An Argo CD instance per tenant | Opt-in, alongside the shared Argo CD with an AppProject per tenant |
+| The same for other tools | Only where a shared instance has a limit a tenant actually hits |
+
+**How a post would frame it:** shared first, dedicated when a named limit is
+hit. Each post says which limits those are, so readers don't reach for an
+instance per tenant by default.
+
+**Before writing:** both designs are drafts. Each needs to be built and
+tested, and the shared-instance articles for the same tool published first
+(posts 5 and 6 for Argo CD, 9 and 10 for Grafana).
+
+**Status:** parked.
 
 ## Open decisions
 

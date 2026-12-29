@@ -1,0 +1,28 @@
+# A dashboard for one tenant only. The annotation names the tenants that get
+# it; without it, a dashboard goes to every tenant.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: acme-release
+  namespace: observability
+  annotations:
+    mto.grafana/tenant: "acme"
+spec:
+  instanceSelector: {matchLabels: {dashboards: grafana}}
+  allowCrossNamespaceImport: true
+  json: |
+    {
+      "uid": "acme-release",
+      "title": "Release checklist",
+      "time": {"from": "now-15m", "to": "now"},
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Payments, requests per second",
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 9},
+          "datasource": {"type": "prometheus", "uid": "mimir"},
+          "targets": [{"refId": "A", "datasource": {"type": "prometheus", "uid": "mimir"},
+                       "expr": "sum(rate(http_requests_total{app=\"payments\"}[1m]))"}]
+        }
+      ]
+    }

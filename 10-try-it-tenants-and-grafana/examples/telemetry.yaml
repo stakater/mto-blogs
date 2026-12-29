@@ -1,0 +1,306 @@
+# Storage for every team's logs, metrics and traces, in the namespace
+# observability: Loki behind a small gateway, Mimir and Tempo, one pod each.
+# All three keep each team's data apart by the tenant in X-Scope-OrgID. The
+# gateway takes the tenant from the path, /api/logs/v1/<tenant>/, whatever
+# header the caller sends.
+#
+# For learning only: data lives in emptyDir volumes, so a restart loses it, and
+# nothing checks who is calling. In production, use a supported, persistent
+# install behind a gateway that authenticates every request.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki
+  namespace: observability
+data:
+  loki.yaml: |
+    auth_enabled: true
+    server:
+      http_listen_port: 3100
+    common:
+      path_prefix: /loki
+      replication_factor: 1
+      ring:
+        kvstore: {store: inmemory}
+      storage:
+        filesystem:
+          chunks_directory: /loki/chunks
+          rules_directory: /loki/rules
+    schema_config:
+      configs:
+        - from: "2024-01-01"
+          store: tsdb
+          object_store: filesystem
+          schema: v13
+          index: {prefix: index_, period: 24h}
+    analytics:
+      reporting_enabled: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loki
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: loki}
+  template:
+    metadata:
+      labels: {app: loki}
+    spec:
+      containers:
+        - name: loki
+          image: mirror.gcr.io/grafana/loki:3.4.2
+          args: [-config.file=/etc/loki/loki.yaml]
+          ports: [{name: http, containerPort: 3100}]
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            initialDelaySeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /etc/loki}
+            - {name: data, mountPath: /loki}
+      volumes:
+        - name: config
+          configMap: {name: loki}
+        - name: data
+          emptyDir: {sizeLimit: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: loki
+  namespace: observability
+spec:
+  selector: {app: loki}
+  ports: [{name: http, port: 3100, targetPort: http}]
+---
+# The gateway: /api/logs/v1/<tenant>/<Loki path> goes to Loki with the tenant
+# from the path, whatever header the caller sent, as the real gateway does.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki-gateway
+  namespace: observability
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      location ~ ^/api/logs/v1/([a-z0-9-]+)/ {
+        set $tenant $1;
+        rewrite ^/api/logs/v1/[a-z0-9-]+/(.*)$ /$1 break;
+        proxy_set_header X-Scope-OrgID $tenant;
+        proxy_pass http://loki.observability.svc.cluster.local:3100;
+      }
+      location / {
+        return 404;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loki-gateway
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: loki-gateway}
+  template:
+    metadata:
+      labels: {app: loki-gateway}
+    spec:
+      containers:
+        - name: nginx
+          image: mirror.gcr.io/nginxinc/nginx-unprivileged:1.27-alpine
+          ports: [{name: http, containerPort: 8080}]
+          volumeMounts:
+            - {name: config, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - name: config
+          configMap: {name: loki-gateway}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: loki-gateway
+  namespace: observability
+spec:
+  selector: {app: loki-gateway}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+# mimir.yaml — Grafana Mimir for metrics, one binary, multi-tenant: each team
+# writes and reads with its own X-Scope-OrgID, like Loki and Tempo. Storage is
+# an emptyDir: a restart loses the metrics (fine for the demo).
+# The GrafanaDatasource "mimir" is the upstream data source: the chart's tenant
+# template copies it into every team's Grafana organization, with the team as
+# X-Scope-OrgID, as it does for Loki and Tempo.
+#
+#   oc apply -f mimir.yaml     install
+#   oc delete -f mimir.yaml    remove
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mimir
+  namespace: observability
+data:
+  mimir.yaml: |
+    multitenancy_enabled: true
+    target: all
+    server:
+      http_listen_port: 8080
+      grpc_listen_port: 9095
+      log_level: warn
+    blocks_storage:
+      backend: filesystem
+      filesystem: {dir: /data/blocks}
+      bucket_store: {sync_dir: /data/tsdb-sync}
+      tsdb: {dir: /data/tsdb}
+    compactor:
+      data_dir: /data/compactor
+      sharding_ring: {kvstore: {store: inmemory}}
+    distributor:
+      ring: {instance_addr: 127.0.0.1, kvstore: {store: inmemory}}
+    ingester:
+      ring:
+        instance_addr: 127.0.0.1
+        kvstore: {store: inmemory}
+        replication_factor: 1
+        final_sleep: 0s
+        min_ready_duration: 0s
+    store_gateway:
+      sharding_ring: {replication_factor: 1, kvstore: {store: inmemory}}
+    ruler_storage:
+      backend: filesystem
+      filesystem: {dir: /data/rules}
+    usage_stats: {enabled: false}
+    activity_tracker: {filepath: /data/metrics-activity.log}
+    ruler: {rule_path: /data/ruler}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mimir
+  namespace: observability
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app: mimir
+  template:
+    metadata:
+      labels:
+        app: mimir
+    spec:
+      containers:
+        - name: mimir
+          image: mirror.gcr.io/grafana/mimir:2.17.0
+          args: ["-config.file=/etc/mimir/mimir.yaml"]
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: grpc, containerPort: 9095}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            initialDelaySeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 1536Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {name: config, mountPath: /etc/mimir}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap: {name: mimir}
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mimir
+  namespace: observability
+spec:
+  selector:
+    app: mimir
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+# Tempo, one binary, multi-tenant: every request needs X-Scope-OrgID.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tempo
+  namespace: observability
+data:
+  tempo.yaml: |
+    multitenancy_enabled: true
+    stream_over_http_enabled: true
+    server:
+      http_listen_port: 3200
+    distributor:
+      receivers:
+        otlp:
+          protocols:
+            http:
+              endpoint: 0.0.0.0:4318
+    ingester:
+      max_block_duration: 5m
+    compactor:
+      compaction:
+        block_retention: 2h
+    storage:
+      trace:
+        backend: local
+        wal: {path: /var/tempo/wal}
+        local: {path: /var/tempo/blocks}
+    usage_report:
+      reporting_enabled: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tempo
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: tempo}
+  template:
+    metadata:
+      labels: {app: tempo}
+    spec:
+      containers:
+        - name: tempo
+          image: mirror.gcr.io/grafana/tempo:2.7.2
+          args: [-config.file=/etc/tempo/tempo.yaml]
+          ports:
+            - {name: http, containerPort: 3200}
+            - {name: otlp-http, containerPort: 4318}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            initialDelaySeconds: 10
+          volumeMounts:
+            - {name: config, mountPath: /etc/tempo}
+            - {name: data, mountPath: /var/tempo}
+      volumes:
+        - name: config
+          configMap: {name: tempo}
+        - name: data
+          emptyDir: {sizeLimit: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tempo
+  namespace: observability
+spec:
+  selector: {app: tempo}
+  ports:
+    - {name: http, port: 3200, targetPort: http}
+    - {name: otlp-http, port: 4318, targetPort: otlp-http}

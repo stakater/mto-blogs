@@ -1,0 +1,125 @@
+# globex's app, in globex-dev: shipping calls tracking, and load sends them a
+# request every 2 seconds, like a user. The same podinfo as acme's app, with
+# other names, so you can tell the two teams' data apart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracking
+  namespace: globex-dev
+  labels: {app: tracking}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: tracking}
+  template:
+    metadata:
+      labels: {app: tracking}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9898"
+    spec:
+      containers:
+        - name: tracking
+          image: ghcr.io/stefanprodan/podinfo:6.9.2
+          command: ["./podinfo", "--port=9898", "--level=debug", "--otel-service-name=tracking"]
+          env:
+            - {name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, value: "http://collector.observability.svc:4317"}
+            - {name: OTEL_EXPORTER_OTLP_INSECURE, value: "true"}
+          ports:
+            - {name: http, containerPort: 9898}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tracking
+  namespace: globex-dev
+  labels: {app: tracking}
+spec:
+  selector: {app: tracking}
+  ports:
+    - {name: http, port: 9898, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shipping
+  namespace: globex-dev
+  labels: {app: shipping}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: shipping}
+  template:
+    metadata:
+      labels: {app: shipping}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9898"
+    spec:
+      containers:
+        - name: shipping
+          image: ghcr.io/stefanprodan/podinfo:6.9.2
+          command: ["./podinfo", "--port=9898", "--level=debug", "--otel-service-name=shipping", "--backend-url=http://tracking:9898/echo"]
+          env:
+            - {name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, value: "http://collector.observability.svc:4317"}
+            - {name: OTEL_EXPORTER_OTLP_INSECURE, value: "true"}
+          ports:
+            - {name: http, containerPort: 9898}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shipping
+  namespace: globex-dev
+  labels: {app: shipping}
+spec:
+  selector: {app: shipping}
+  ports:
+    - {name: http, port: 9898, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load
+  namespace: globex-dev
+  labels: {app: load}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: load}
+  template:
+    metadata:
+      labels: {app: load}
+    spec:
+      containers:
+        - name: load
+          image: mirror.gcr.io/curlimages/curl:8.11.1
+          command: ["/bin/sh", "-c", 'n=0; while true; do n=$((n+1)); if [ $((n % 10)) -eq 0 ]; then curl -s -m 10 -o /dev/null http://shipping:9898/status/500; elif [ $((n % 7)) -eq 0 ]; then curl -s -m 10 -o /dev/null http://shipping:9898/delay/1; else curl -s -m 10 -o /dev/null -X POST -d "parcel $n" http://shipping:9898/echo; fi; sleep 2; done']
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
