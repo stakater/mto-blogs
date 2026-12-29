@@ -69,6 +69,25 @@ assumes yes to each; if one is no, that part comes out.
 | 6 | For Template Operator v2: the exact form of `rbac.additionalRules`, whether strict mode needs cert-manager on the cluster when Multi-Tenant Operator manages it, and that tests cover a namespace created after the template | Engineering, then the validation run | The guardrail steps, and the refused edit |
 | 5 | Can the hub act as one of the spokes, so the tutorial needs two clusters and not three? | Validation run | Fewer readers can bring three clusters |
 
+**Answered** from the operator source, in the review of 2026-12-28. The
+posts now state these answers, and their brackets are gone:
+
+- **1:** yes. The tenant's quota is one `ClusterResourceQuota` that selects
+  on the tenant label, and tests cover it.
+- **2:** yes. The operator removes only the namespaces it created from the
+  `Tenant`, so one a tenant owner creates survives a sync. The namespace
+  needs the `stakater.com/tenant` label, and on OpenShift the owner must be
+  in a real `Group`.
+- **3:** yes, two tenants on each cluster.
+- **6:** the `rbac.additionalRules` form is correct, and the operator's own
+  role already covers namespaces, so that rule is gone. Strict mode needs no
+  cert-manager on OpenShift, because the service CA issues the webhook
+  certificate. Still open: that tests cover a namespace created after the
+  template.
+
+**Still open:** 4, for Raffaele, and 5 and the rest of 6, for the
+validation run.
+
 ## Explainer outline (post 7)
 
 Follows the [explainer guideline](../docs/guidelines/explainer.md), 1,500 to

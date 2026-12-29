@@ -50,8 +50,13 @@ for team in acme globex; do
   fi
 
   # Each environment carries its own budget, under a name that doesn't change.
+  # Every limit is pinned, so production can't end up equal to or below dev.
   check "$team dev: smaller cpu budget"    "$dev"  'requests.cpu: "2"'
   check "$team prod: larger cpu budget"    "$prod" 'requests.cpu: "20"'
+  check "$team dev: smaller memory budget" "$dev"  'requests.memory: 4Gi'
+  check "$team prod: larger memory budget" "$prod" 'requests.memory: 40Gi'
+  check "$team dev: fewer pods"            "$dev"  'pods: "10"'
+  check "$team prod: more pods"            "$prod" 'pods: "50"'
   check "$team dev: quota name"            "$dev"  "name: $team-quota"
   check "$team prod: quota name"           "$prod" "name: $team-quota"
 
