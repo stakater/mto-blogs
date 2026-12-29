@@ -1,0 +1,25 @@
+# Multi-Tenant Operator, from Stakater: a Red Hat certified operator. The free
+# Basic edition manages up to two tenants, with no expiry, and needs no
+# license. It also runs Template Operator, which the extension uses.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: multi-tenant-operator
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: tenant-operator
+  namespace: multi-tenant-operator
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: tenant-operator
+  namespace: multi-tenant-operator
+spec:
+  name: tenant-operator
+  channel: release-1.11
+  source: certified-operators
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Automatic

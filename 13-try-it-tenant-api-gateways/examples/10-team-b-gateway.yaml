@@ -1,0 +1,10 @@
+# team-b asks for its own gateway, the same way as team-a in step 4.
+apiVersion: templates.v2.stakater.com/v2alpha1
+kind: TemplateInstance
+metadata:
+  name: api-gateway
+  namespace: team-b-dev
+spec:
+  templateRef: { name: api-gateway, namespace: mto-api-gateways }
+  parameters:
+    - { name: version, value: "1.4.0" }

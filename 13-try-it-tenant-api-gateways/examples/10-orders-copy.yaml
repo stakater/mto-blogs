@@ -1,0 +1,16 @@
+# What team-b must not do: publish an API on team-a's host name. The
+# request is valid, so the cluster takes it, and the extension refuses to
+# serve it, with the reason in the API's status. Fill in [apps domain] first
+# (README.md).
+apiVersion: templates.v2.stakater.com/v2alpha1
+kind: TemplateInstance
+metadata:
+  name: orders-copy
+  namespace: team-b-dev
+spec:
+  templateRef: { name: api, namespace: mto-api-gateways }
+  parameters:
+    - { name: host,    value: "orders.team-a.apis.[apps domain]" }
+    - { name: path,    value: /orders/v2 }
+    - { name: service, value: orders-copy }
+    - { name: port,    value: "80" }
