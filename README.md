@@ -43,7 +43,7 @@ clean cluster, the post isn't ready.
 | 6 | [Hands-on: tenants on OpenShift, carried into Argo CD](06-try-it-tenants-and-argocd/post.md) (tutorial: how) | Red Hat Developer, then Stakater blog | Draft, validated on OpenShift 4.21, screenshots captured |
 | 7 | [One tenant, on every cluster](07-tenants-across-clusters/post.md) (explainer: why) | Red Hat Developer, then Stakater blog | Draft, rewritten from the [story](07-tenants-across-clusters/story.md); open questions marked in the text |
 | 8 | [Hands-on: one tenant, on every cluster](08-try-it-tenants-across-clusters/post.md) (tutorial: how) | Red Hat Developer, then Stakater blog | Draft, rewritten from the [story](07-tenants-across-clusters/story.md); open questions marked in the text. Examples pass `make test`; no cluster run yet |
-| 9 | Tenants and Vault Community: a different isolation model | Red Hat Developer, then Stakater blog | Idea |
+| – | Tenants and Vault Community: a different isolation model | Red Hat Developer, then Stakater blog | Idea |
 | – | Same story, HashiCorp angle: Vault namespaces at scale on OpenShift | IBM HashiCorp | Idea, their team writes it |
 
 Posts 3 and 4 are separate from 1 and 2 on purpose. Posts 1 and 2 are about
