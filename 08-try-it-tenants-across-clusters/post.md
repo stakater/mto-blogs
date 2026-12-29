@@ -379,10 +379,10 @@ this built-in account: anyone who can read Secrets in
 ## Step 6: Give every team's namespaces the same guardrail
 
 A team's namespaces need more than access and a budget. Here the platform
-wants one rule everywhere: pods accept traffic from their own team's
-namespaces and from the cluster's router, and from nobody else. Sent from
-the hub as objects, that's one network policy per namespace, per team, per
-cluster, and a new one for every namespace added later.
+wants every team's namespaces to start from the same rule: pods accept
+traffic from their own team's namespaces and from the cluster's router.
+Sent from the hub as objects, that's one network policy per namespace, per
+team, per cluster, and a new one for every namespace added later.
 
 With Template Operator, it's two objects per cluster.
 [`guardrails/tenant-guardrails.yaml`](examples/guardrails/tenant-guardrails.yaml)
@@ -440,6 +440,18 @@ globex-apps   tenant-guardrails-same-team-only    <none>         20s
 `TemplateInstance`. Template Operator, on the spoke, listed the namespaces,
 kept the ones that belong to a tenant, and wrote a policy into each, with
 that team's name in it. It keeps watching the list, which matters in step 9.
+
+**What the guardrail doesn't stop.** Network policies add up. A pod accepts
+traffic that any of its policies allows. Tenant owners have the `admin` role
+in their team's namespaces by default, and that role can create network
+policies. So Anna can add a second, wider policy next to the guardrail.
+Strict mode doesn't stop her, because it protects only the policy the
+template wrote. The guardrail is the default each team starts from, not a
+rule teams can't change.
+
+**In production,** put a rule that no team may override in an OpenShift
+`AdminNetworkPolicy`. Cluster administrators own it, and a namespace's own
+network policies can't override it. This tutorial doesn't cover it.
 
 ## Step 7: Bring in the production spoke with one label
 
@@ -731,7 +743,8 @@ Error from server (Forbidden): admission webhook "sync-enforcement.templates.v2.
 template is strict, so Template Operator refused the change before it
 reached the cluster, and said which template owns the policy. To change a
 guardrail, change the template in Git, and every namespace on every cluster
-follows.
+follows. Strict mode protects the policy the template wrote. It doesn't stop
+an owner from adding a wider policy of their own, as step 6 says.
 
 ## Clean up
 

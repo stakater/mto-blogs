@@ -288,6 +288,13 @@ clusters. The answers:
 - **Guardrails can't be edited by hand.** A strict template refuses changes
   and deletes of what it wrote, for everyone but Template Operator itself.
   To change a guardrail, change the template in Git.
+- **A team can still open its own namespaces wider.** Network policies add
+  up. A tenant owner has the `admin` role in the team's namespaces by
+  default, and that role can create network policies. So an owner can add a
+  second, wider policy next to the guardrail, and strict mode doesn't stop
+  it. Treat a template's network policy as the default each team starts
+  from. For a rule that no team may override, use an OpenShift
+  `AdminNetworkPolicy`, which cluster administrators own.
 - **Templates are a control point.** Whoever can write a template can make
   Template Operator write anything it has the right to write. Keep templates
   with the platform team, and give Template Operator only the kinds your
