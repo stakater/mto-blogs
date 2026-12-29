@@ -79,12 +79,15 @@ the same level as the Enterprise one.
 
 **Started:** Grafana, as an organization per tenant on one shared Grafana
 (topic 5, posts [9](../09-tenants-and-grafana/post.md) and
-[10](../10-try-it-tenants-and-grafana/post.md)).
+[10](../10-try-it-tenants-and-grafana/post.md)), and Quay, as an
+organization per tenant on one shared Quay (topic 6,
+[post 11](../11-tenants-and-quay/post.md)). Quay's extension is designed,
+not built, so its explainer is a gated draft and it has no tutorial yet.
 
 **Before writing the next one:** pick the tool by what's built and tested,
 using `mto-sales` `docs/extensions-backlog.md`.
 
-**Status:** one started; the rest are ideas.
+**Status:** two started; the rest are ideas.
 
 ### Tenant telemetry behind one Grafana: Loki, Mimir and Tempo
 
