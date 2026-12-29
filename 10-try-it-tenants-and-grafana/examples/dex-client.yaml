@@ -1,17 +1,21 @@
 # Registers Grafana as a client of the Dex that ships with Multi-Tenant
-# Operator. The client secret lives in a Secret created by the tutorial,
-# never in this file. The tutorial replaces <grafana host> before applying.
+# Operator. The client secret lives in the Secret grafana-oauth, next to
+# Grafana, created by the tutorial and never written in a file. The Grafana
+# extension reads the same Secret. The tutorial replaces <grafana host> before
+# applying.
 apiVersion: auth.stakater.com/v1alpha1
 kind: Client
 metadata:
   name: grafana
   namespace: multi-tenant-operator
 spec:
+  enabled: true
   id: grafana
   name: Grafana
   public: false
   redirectURIs:
     - https://<grafana host>/login/generic_oauth
   secretRef:
-    name: dex-grafana-client
+    name: grafana-oauth
+    namespace: observability
     key: client-secret

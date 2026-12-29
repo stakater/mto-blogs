@@ -1,28 +1,50 @@
-# One Grafana for every team, run by the Grafana Operator.
-#
-# The labels are what the data source and the dashboard select this instance
-# by. The route gives Grafana an address on the cluster's router; the
-# tutorial replaces <grafana host> before applying.
-#
-# NOT YET VALIDATED on OpenShift: the route and the configuration follow the
-# Grafana Operator's documentation and the extension's test manifests.
+# One Grafana for every team, run by the Grafana Operator in the namespace
+# observability. The tutorial replaces <grafana host> before applying.
 apiVersion: grafana.integreatly.org/v1beta1
 kind: Grafana
 metadata:
   name: grafana
-  namespace: telemetry
-  labels:
-    dashboards: grafana
-    datasource: grafana
-    folders: grafana
+  namespace: observability
+  # The shared data sources, folder and dashboards select this Grafana by it.
+  labels: {dashboards: grafana}
 spec:
+  version: "mirror.gcr.io/grafana/grafana:13.2.7"
+  config:
+    server: {root_url: "https://<grafana host>"}
+    log: {mode: console}
+    # Light, to match the screenshots in the tutorial.
+    users: {default_theme: light}
+    # Keep the plugins the image ships. Grafana 13 updates its bundled plugins
+    # at every start, and on OpenShift's read-only plugin folder an update can
+    # remove the Tempo plugin.
+    plugins: {preinstall_disabled: "true"}
+  # The Grafana Operator signs in as Grafana's administrator and names no
+  # organization, so Grafana would use whichever one the administrator last
+  # opened in the browser. This header keeps its writes in the main
+  # organization, where the shared definitions belong.
+  client:
+    headers: {X-Grafana-Org-Id: "1"}
+  # A volume, so organizations and settings survive a restart of the pod.
+  persistentVolumeClaim:
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources: {requests: {storage: 1Gi}}
+  deployment:
+    spec:
+      strategy: {type: Recreate}
+      template:
+        spec:
+          volumes:
+            - name: grafana-data
+              persistentVolumeClaim: {claimName: grafana-pvc}
+          containers:
+            - name: grafana
+              resources:
+                requests: {cpu: 50m, memory: 512Mi}
+                limits: {memory: 2Gi}
   route:
     spec:
       host: <grafana host>
       tls:
         termination: edge
-  config:
-    server:
-      root_url: https://<grafana host>
-    auth:
-      disable_login_form: "false"
+        insecureEdgeTerminationPolicy: Redirect

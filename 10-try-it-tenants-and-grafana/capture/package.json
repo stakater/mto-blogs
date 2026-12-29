@@ -1,0 +1,10 @@
+{
+  "name": "capture-tenants-and-grafana",
+  "private": true,
+  "type": "module",
+  "description": "Screenshots and clips for the Grafana tutorial, from a real run of its steps",
+  "dependencies": {
+    "ffmpeg-static": "5.3.0",
+    "playwright": "1.48.2"
+  }
+}

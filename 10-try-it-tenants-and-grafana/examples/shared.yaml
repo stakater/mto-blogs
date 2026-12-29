@@ -1,0 +1,434 @@
+# What the platform team writes once, for every team: three data sources, a
+# folder and three dashboards, for the Grafana Operator in the namespace
+# observability. The Grafana extension for Multi-Tenant Operator copies each
+# one into every tenant's Grafana organization.
+#
+# A data source gets a copy per tenant because it has a header slot named
+# X-Scope-OrgID with no value: each copy carries its tenant there. Dashboards
+# refer to the data sources by UID (loki, mimir, tempo), which every copy
+# keeps, so the same dashboard reads each team's own data.
+# Logs. Each team's copy puts the team in place of "application" in the
+# path, and in the header.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata:
+  name: loki
+  namespace: observability
+spec:
+  instanceSelector: {matchLabels: {dashboards: grafana}}
+  allowCrossNamespaceImport: true
+  datasource:
+    uid: loki
+    name: Loki
+    type: loki
+    access: proxy
+    isDefault: true
+    url: http://loki-gateway.observability.svc/api/logs/v1/application/
+    jsonData: {httpHeaderName1: X-Scope-OrgID, timeout: 60}
+---
+# Metrics. Each team's copy sends the team in the header.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata:
+  name: mimir
+  namespace: observability
+spec:
+  instanceSelector: {matchLabels: {dashboards: grafana}}
+  allowCrossNamespaceImport: true
+  datasource:
+    uid: mimir
+    name: Mimir
+    type: prometheus
+    access: proxy
+    url: http://mimir.observability.svc:8080/prometheus
+    jsonData: {httpHeaderName1: X-Scope-OrgID, timeInterval: 15s}
+---
+# Traces. Each team's copy sends the team in the header.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata:
+  name: tempo
+  namespace: observability
+spec:
+  instanceSelector: {matchLabels: {dashboards: grafana}}
+  allowCrossNamespaceImport: true
+  datasource:
+    uid: tempo
+    name: Tempo
+    type: tempo
+    access: proxy
+    url: http://tempo.observability.svc:3200
+    jsonData: {httpHeaderName1: X-Scope-OrgID}
+---
+# The folder every team's standard dashboards go into.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata:
+  name: standard
+  namespace: observability
+spec:
+  instanceSelector: {matchLabels: {dashboards: grafana}}
+  allowCrossNamespaceImport: true
+  title: Standard
+---
+# Every app's logs. The query names no team: the data source decides.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: application-logs
+  namespace: observability
+spec:
+  instanceSelector: {matchLabels: {dashboards: grafana}}
+  allowCrossNamespaceImport: true
+  folderRef: standard
+  json: |
+    {
+      "uid": "application-logs",
+      "title": "Application logs",
+      "tags": [
+        "logs"
+      ],
+      "schemaVersion": 39,
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "refresh": "10s",
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Log lines per minute, by app",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum by (app) (count_over_time({namespace=~\".+\"}[1m]))",
+              "legendFormat": "{{app}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "type": "logs",
+          "title": "Logs of the team's apps",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 7,
+            "w": 24,
+            "h": 14
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "{namespace=~\".+\"}"
+            }
+          ],
+          "options": {
+            "showTime": true,
+            "wrapLogMessage": true,
+            "sortOrder": "Descending",
+            "enableLogDetails": true
+          }
+        }
+      ]
+    }
+---
+# Requests, errors, latency and memory, by app.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: app-metrics
+  namespace: observability
+spec:
+  instanceSelector: {matchLabels: {dashboards: grafana}}
+  allowCrossNamespaceImport: true
+  folderRef: standard
+  json: |
+    {
+      "uid": "app-metrics",
+      "title": "App metrics",
+      "tags": [
+        "metrics"
+      ],
+      "schemaVersion": 39,
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "refresh": "10s",
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Requests per second, by app",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "mimir"
+              },
+              "expr": "sum by (app) (rate(http_requests_total[1m]))",
+              "legendFormat": "{{app}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              },
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Errors per second (HTTP 5xx), by app",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "mimir"
+              },
+              "expr": "sum by (app) (rate(http_requests_total{status=~\"5..\"}[1m]))",
+              "legendFormat": "{{app}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              },
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Latency p95, by app",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "mimir"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le, app) (rate(http_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "{{app}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Memory, by app",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mimir"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "mimir"
+              },
+              "expr": "sum by (app) (process_resident_memory_bytes)",
+              "legendFormat": "{{app}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        }
+      ]
+    }
+---
+# The most recent traces.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: traces
+  namespace: observability
+spec:
+  instanceSelector: {matchLabels: {dashboards: grafana}}
+  allowCrossNamespaceImport: true
+  folderRef: standard
+  json: |
+    {
+      "uid": "traces",
+      "title": "Traces",
+      "tags": [
+        "traces"
+      ],
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "refresh": "10s",
+      "panels": [
+        {
+          "type": "table",
+          "title": "Recent traces",
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 16
+          },
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "tempo",
+                "uid": "tempo"
+              },
+              "queryType": "traceql",
+              "query": "{}",
+              "limit": 20,
+              "tableType": "traces"
+            }
+          ]
+        }
+      ]
+    }
