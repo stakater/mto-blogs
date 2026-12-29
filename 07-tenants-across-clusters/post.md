@@ -173,8 +173,8 @@ the budget, writes the guardrails, and keeps doing so.
 | Bring in a new cluster | One label, and its teams arrive | Builds each team on arrival |
 | Make production differ | Sends the production overlay | |
 | Add a person or a namespace for a team | Sends the changed `Tenant` | Updates every namespace of the team |
-| Give a team one budget across its namespaces | | One `Quota` for the tenant [To confirm with engineering: the quota is one budget across all the tenant's namespaces, and tests cover it] |
-| Let a team add a namespace on its own | | A tenant owner creates it; it joins the tenant, with its access and inside its budget [To confirm with engineering: this works when the `Tenant` is managed from Git, and the namespace survives the next sync] |
+| Give a team one budget across its namespaces | | One `Quota` for the tenant, enforced as one budget across all the tenant's namespaces |
+| Let a team add a namespace on its own | | A tenant owner creates it; it joins the tenant, with its access and inside its budget, and a sync from the hub leaves it in place |
 | Give every team's namespaces the platform's guardrails | Sends one template per cluster | Template Operator writes them into every tenant namespace, including ones created later |
 | Undo a change made on the cluster | Puts back a changed `Tenant` | Puts back what's inside the tenant, and refuses a change to a guardrail |
 
@@ -319,10 +319,10 @@ on it.
 ## Try it
 
 Multi-Tenant Operator's Basic edition is free with no expiry, and manages up
-to two tenants. [To confirm: Basic is two tenants on each cluster, so two
-teams on two spokes need no license.] That's enough to see two teams on two
-clusters from one definition each, a cluster that gets its teams and their
-guardrails from one label, and a boundary that's put back when it's broken.
+to two tenants on each cluster, so two teams on two spokes need no license.
+That's enough to see two teams on two clusters from one definition each, a
+cluster that gets its teams and their guardrails from one label, and a
+boundary that's put back when it's broken.
 
 You bring the clusters: a hub with Advanced Cluster Management and OpenShift
 GitOps, and two spokes. The companion tutorial,

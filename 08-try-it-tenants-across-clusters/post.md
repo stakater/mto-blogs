@@ -68,9 +68,8 @@ Here's what you'll install:
 | Template Operator v2 | Ships with Multi-Tenant Operator | Switched on in step 3 | Puts the platform's guardrails into every team's namespaces, and keeps them as written |
 
 The Multi-Tenant Operator Basic edition is free with no expiry, and manages
-up to two tenants. That's exactly what this tutorial uses on each spoke.
-[To confirm: Basic is two tenants on each cluster, so two spokes need no
-license.]
+up to two tenants on each cluster. That's exactly what this tutorial uses on
+each spoke, so neither spoke needs a license.
 
 Set these now. Every step uses them:
 
@@ -208,7 +207,6 @@ for CTX in "$DEV" "$PROD"; do
       "components": {
         "console": true,
         "templateOperatorV2": {"mode": "Managed", "values": {"rbac": {"additionalRules": [
-          {"apiGroups": [""], "resources": ["namespaces"], "verbs": ["get", "list", "watch"]},
           {"apiGroups": ["networking.k8s.io"], "resources": ["networkpolicies"], "verbs": ["*"]}
         ]}}}
       },
@@ -236,9 +234,8 @@ template-operator-v2-controller-manager-...   1/1   Running   0   1m
 template-operator-v2-controller-manager-...   1/1   Running   0   1m
 ```
 
-[To confirm in the validation run: the exact form of `rbac.additionalRules`,
-and whether refusing hand edits needs cert-manager on the spoke, as the
-Template Operator documentation says for its strict mode.]
+Refusing hand edits needs no cert-manager on OpenShift. The cluster's
+service CA issues the certificate for Template Operator's webhook.
 
 **What just happened:** both spokes can now turn a `Tenant` into a team, and
 a template into guardrails. Neither has a tenant yet.
